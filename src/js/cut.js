@@ -23,6 +23,7 @@ const s = {
     busy: false,
     previewing: false,
     scrubbing: false,
+    frameMode: false,
     hasPreview: false,
     realStart: null,
     result: null,
@@ -117,6 +118,7 @@ function setBusyUi(busy) {
     $('cutDone').hidden = !s.result;
     document.querySelectorAll('#cutWork input[type=text]:not([readonly]), #cutWork .cut-controls button, #cutWork .cut-bound-acts button, #cutChangeBtn, #cutOutDirBtn')
         .forEach((el) => { el.disabled = busy; });
+    updatePlaybackButtons();
     render();
 }
 
@@ -134,8 +136,60 @@ function showProgress(progress, speed) {
 
 // Un seul seek à la fois : pendant un glissement, seule la dernière position demandée est rejouée (effet « scrubbing » à la VLC).
 let seekPending = null;
+let frameBusy = false;
+let framePending = null;
+
+// Formats que <video> ne décode pas (ex. HEVC sans extension Windows) : image fixe extraite par ffmpeg.
+async function requestFrame(time) {
+    if (frameBusy) {
+        framePending = time;
+        return;
+    }
+    frameBusy = true;
+    const path = s.info?.path;
+    try {
+        const uri = await invoke('extract_preview_frame', { filePath: path, time });
+        if (s.frameMode && s.info?.path === path) $('cutFrame').src = uri;
+    } catch {
+        // image indisponible : on garde la précédente
+    } finally {
+        frameBusy = false;
+        if (framePending !== null) {
+            const next = framePending;
+            framePending = null;
+            if (s.frameMode) requestFrame(next);
+        }
+    }
+}
+
+function setFrameMode(on) {
+    s.frameMode = on;
+    $('cutVideo').hidden = on;
+    $('cutFrame').hidden = !on;
+    $('cutFrameNote').hidden = !on;
+    if (on) {
+        s.hasPreview = false;
+        $('cutNoPreview').hidden = true;
+        $('cutVideo').pause();
+        requestFrame(s.head);
+    } else {
+        framePending = null;
+        $('cutFrame').removeAttribute('src');
+    }
+    updatePlaybackButtons();
+}
+
+function updatePlaybackButtons() {
+    const off = s.busy || s.frameMode;
+    $('cutPlay').disabled = off;
+    $('cutPreviewBtn').disabled = off;
+}
 
 function requestSeek(time) {
+    if (s.frameMode) {
+        requestFrame(time);
+        return;
+    }
     if (!s.hasPreview) return;
     const video = $('cutVideo');
     if (video.seeking) {
@@ -200,13 +254,18 @@ function previewCut() {
 function bindVideo() {
     const video = $('cutVideo');
     video.addEventListener('loadedmetadata', () => {
+        if (s.frameMode) return;
+        if (!video.videoWidth) {
+            setFrameMode(true);
+            return;
+        }
         s.hasPreview = true;
         $('cutNoPreview').hidden = true;
         video.currentTime = s.head;
     });
     video.addEventListener('error', () => {
-        s.hasPreview = false;
-        $('cutNoPreview').hidden = false;
+        if (!s.info || s.frameMode) return;
+        setFrameMode(true);
     });
     video.addEventListener('seeked', () => {
         if (seekPending === null) return;
@@ -310,6 +369,21 @@ async function pickVideo() {
     if (typeof picked === 'string') await loadVideo(picked);
 }
 
+const LOAD_TIMEOUT_MS = 6000;
+
+// HEVC n'est lisible dans WebView2 que si l'extension vidéo HEVC de Windows est installée.
+function cannotDecode(info) {
+    return info.video_codec === 'hevc'
+        && !document.createElement('video').canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"');
+}
+
+// Un fichier qui ne devient jamais lisible (ni erreur ni image) bascule sur l'aperçu par images.
+function watchVideoLoading(path) {
+    setTimeout(() => {
+        if (s.info?.path === path && !s.frameMode && !s.hasPreview) setFrameMode(true);
+    }, LOAD_TIMEOUT_MS);
+}
+
 async function loadVideo(path) {
     if (s.busy) return;
     try {
@@ -326,7 +400,15 @@ async function loadVideo(path) {
         const video = $('cutVideo');
         video.pause();
         seekPending = null;
-        video.src = convertFileSrc(info.path);
+        setFrameMode(false);
+        if (cannotDecode(info)) {
+            video.removeAttribute('src');
+            video.load();
+            setFrameMode(true);
+        } else {
+            video.src = convertFileSrc(info.path);
+            watchVideoLoading(info.path);
+        }
         renderMeta();
         renderAxis();
         setBusyUi(false);
@@ -410,6 +492,7 @@ function showDone(res, trashNote) {
 function resetToEmpty() {
     s.info = null;
     s.result = null;
+    setFrameMode(false);
     const video = $('cutVideo');
     video.pause();
     video.removeAttribute('src');

@@ -444,6 +444,10 @@ const RAW = {
         'Aperçu indisponible pour ce format : utilise les champs de temps pour régler les points de coupe.',
     ],
     'cut.removedZone': ['Removed part', 'Zone supprimée'],
+    'cut.frameMode': [
+        'Still-frame preview: this format cannot be played here, but you can still drag the cursor to see each image.',
+        'Aperçu image par image : ce format ne peut pas être lu ici, mais tu peux faire glisser le curseur pour voir chaque image.',
+    ],
     'cut.playback': ['Playback', 'Lecture'],
     'cut.back10': ['Back 10 seconds', 'Reculer de 10 secondes'],
     'cut.fwd10': ['Forward 10 seconds', 'Avancer de 10 secondes'],

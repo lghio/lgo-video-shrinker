@@ -186,6 +186,8 @@
                     <h2 class="card-title" data-i18n="cut.preview">Preview and selection</h2>
                     <div class="cut-player">
                         <video id="cutVideo" preload="metadata" tabindex="-1"></video>
+                        <img id="cutFrame" class="cut-frame" alt="" hidden>
+                        <p class="cut-frame-note" id="cutFrameNote" hidden data-i18n="cut.frameMode">Still-frame preview: this format cannot be played here, but you can still drag the cursor to see each image.</p>
                         <p class="cut-player-fallback" id="cutNoPreview" hidden data-i18n="cut.noPreview">Preview unavailable for this format: use the time fields to set the cut points.</p>
                         <span class="cut-timecode" id="cutTc">0:00:00.000</span>
                         <span class="cut-badge-removed" id="cutBadge" hidden data-i18n="cut.removedZone">Removed part</span>

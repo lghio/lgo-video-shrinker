@@ -4,6 +4,21 @@
 
 export const WHATS_NEW = [
     {
+        version: '3.1.2',
+        date: '2026-12-06',
+        title: {
+            en: 'Preview any video in the cutter',
+            fr: 'Aperçu de toutes vos vidéos dans l\'outil de coupe',
+        },
+        items: [
+            {
+                icon: '🖼️',
+                en: 'Videos that could not be previewed before (for example H.265 / HEVC files) now show their picture while you move the cursor, so you can still find the exact cut point.',
+                fr: 'Les vidéos qui ne s\'affichaient pas avant (par exemple les fichiers H.265 / HEVC) montrent maintenant leur image quand vous déplacez le curseur, pour trouver quand même le point de coupe exact.',
+            },
+        ],
+    },
+    {
         version: '3.1.1',
         date: '2026-12-06',
         title: {

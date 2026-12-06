@@ -204,6 +204,7 @@ See [CHANGELOG.md](./CHANGELOG.md) for the chronological history of changes.
 - Minimum kept duration 0.5 s (`MIN_KEPT_SECONDS` in `cutMath.js`, checked again in `start_cut`).
 - Preview uses the Tauri asset protocol (`protocol-asset` feature + `app.security.assetProtocol.enable`, empty static scope): `probe_cut_video` allows only the opened file via `asset_protocol_scope().allow_file`. If WebView2 cannot decode the file (mkv/avi/HEVC…), the screen shows a notice and stays usable through the time fields.
 - Live scrubbing (VLC-like): `bindDrag` in `cut.js` is used on the track and on both handles (pointer capture, `s.scrubbing` flag, video paused while dragging and resumed on release if it was playing). Dragging a handle also moves the playhead to it. `requestSeek` keeps a single seek in flight (`seekPending` replayed on `seeked`); `timeupdate` is ignored while scrubbing/seeking so the playhead does not jump back. The playhead (`.cut-playhead`, black triangle + line with white outline, z-index above handles) extends above the track; handle labels sit higher (`.cut-handle-lbl`).
+- Still-frame fallback: when `<video>` cannot decode the file (HEVC without the Windows HEVC extension, mkv/avi…), `cut.js` `setFrameMode(true)` hides the player and shows `#cutFrame`; `requestSeek` then calls `extract_preview_frame` (one request in flight, last requested time replayed). Triggers: HEVC + `canPlayType` empty, `<video>` `error`, `videoWidth === 0`, or not loaded after 6 s. Play / "Preview the cut" are disabled in this mode.
 - "Send original to Recycle Bin" is optional (unchecked by default) and reuses `delete_file` after a successful cut.
 
 ### Systematic Non-Regression Testing (TNR Gates)
@@ -231,6 +232,7 @@ See [CHANGELOG.md](./CHANGELOG.md) for the chronological history of changes.
 | Play in default player | `invoke('play_video', { filePath })` |
 | Probe a video for cutting | `invoke('probe_cut_video', { filePath })` $\rightarrow$ `{ path, file_name, extension, duration, width, height, fps, video_codec, audio_codec, size_bytes, default_output }` |
 | Real start of a cut (keyframe) | `invoke('snap_to_keyframe', { filePath, time })` $\rightarrow$ `number` (seconds) |
+| Preview frame (non-playable formats) | `invoke('extract_preview_frame', { filePath, time })` $\rightarrow$ `string` (`data:image/jpeg;base64,…`) |
 | Output path for a folder | `invoke('suggest_cut_output', { filePath, outputDir })` $\rightarrow$ `string` |
 | Lossless cut | `invoke('start_cut', { filePath, start, end, outputDir })` $\rightarrow$ `{ status, output_path, output_size_bytes, output_duration, elapsed_seconds }` + `listen('cut://event')` (`started` \| `progress` \| `done` \| `cancelled` \| `error`) |
 | Cancel cut | `invoke('cancel_cut')` |

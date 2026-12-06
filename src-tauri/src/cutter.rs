@@ -7,6 +7,7 @@ use crate::scanner::{
 };
 use crate::compressor::{parse_out_time_ms, parse_speed};
 use crate::state::{kill_process_tree, next_run_id, AppState, CREATE_NO_WINDOW};
+use base64::Engine;
 use serde::Serialize;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -327,6 +328,66 @@ pub async fn snap_to_keyframe(
     tokio::task::spawn_blocking(move || find_keyframe_before(&ffprobe_path, &normalized, time))
         .await
         .map_err(|e| format!("Erreur interne ffprobe : {}", e))
+}
+
+/// Largeur maximale (px) des images d'aperçu extraites quand `<video>` ne sait pas lire le fichier.
+const PREVIEW_FRAME_MAX_WIDTH: u32 = 960;
+
+/// Arguments FFmpeg pour extraire une seule image JPEG (sur stdout) à `time`.
+pub fn build_frame_args(input: &str, time: f64) -> Vec<String> {
+    vec![
+        "-v".into(),
+        "error".into(),
+        "-ss".into(),
+        format!("{:.3}", time.max(0.0)),
+        "-i".into(),
+        input.into(),
+        "-frames:v".into(),
+        "1".into(),
+        "-an".into(),
+        "-sn".into(),
+        "-vf".into(),
+        format!("scale='min({},iw)':-2", PREVIEW_FRAME_MAX_WIDTH),
+        "-pix_fmt".into(),
+        "yuvj420p".into(),
+        "-q:v".into(),
+        "5".into(),
+        "-f".into(),
+        "image2pipe".into(),
+        "-c:v".into(),
+        "mjpeg".into(),
+        "pipe:1".into(),
+    ]
+}
+
+/// Image d'aperçu (data URI JPEG) pour les formats que le lecteur `<video>` ne décode pas (HEVC, mkv…).
+#[tauri::command]
+pub async fn extract_preview_frame(
+    state: State<'_, AppState>,
+    file_path: String,
+    time: f64,
+) -> Result<String, String> {
+    let normalized = validate_source(&file_path)?;
+    let ffmpeg_path = state.ffmpeg_path.clone();
+    let output = tokio::task::spawn_blocking(move || {
+        let mut cmd = Command::new(&ffmpeg_path);
+        cmd.args(build_frame_args(&normalized, time))
+            .stdin(Stdio::null())
+            .stderr(Stdio::null());
+        #[cfg(windows)]
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        cmd.output()
+    })
+    .await
+    .map_err(|e| format!("Erreur interne ffmpeg : {}", e))?
+    .map_err(|e| format!("Impossible de lancer ffmpeg : {}", e))?;
+    if !output.status.success() || output.stdout.is_empty() {
+        return Err("Image d'aperçu indisponible".to_string());
+    }
+    Ok(format!(
+        "data:image/jpeg;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(&output.stdout)
+    ))
 }
 
 /// Chemin de sortie proposé pour un dossier donné (bouton « Changer le dossier »).
@@ -671,5 +732,32 @@ mod tests {
             Some("h264")
         );
         assert!(first_stream(&info, "audio").is_some());
+    }
+
+    #[test]
+    fn e2e_frame_args_produce_a_jpeg() {
+        let ffmpeg = crate::state::resolve_binary_path("ffmpeg");
+        if !ffmpeg.exists() {
+            eprintln!("ffmpeg introuvable : test E2E ignoré");
+            return;
+        }
+        let dir = tempdir().unwrap();
+        let input = dir.path().join("src.mp4");
+        let gen = Command::new(&ffmpeg)
+            .args([
+                "-y", "-f", "lavfi", "-i", "testsrc=size=1280x720:rate=25:duration=4",
+                "-c:v", "libx265", "-g", "50", "-pix_fmt", "yuv420p",
+            ])
+            .arg(&input)
+            .output()
+            .unwrap();
+        assert!(gen.status.success(), "génération échouée");
+
+        let out = Command::new(&ffmpeg)
+            .args(build_frame_args(&input.to_string_lossy(), 2.5))
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        assert!(out.stdout.starts_with(&[0xFF, 0xD8]), "JPEG attendu");
     }
 }

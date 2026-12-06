@@ -241,6 +241,7 @@ pub fn run() {
             compressor::cleanup_all_compressions,
             cutter::probe_cut_video,
             cutter::snap_to_keyframe,
+            cutter::extract_preview_frame,
             cutter::suggest_cut_output,
             cutter::start_cut,
             cutter::cancel_cut,
