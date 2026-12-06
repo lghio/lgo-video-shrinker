@@ -6,7 +6,7 @@ import { getCurrentWindow, ProgressBarStatus, UserAttentionType } from '@tauri-a
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 
 import { $, errorMessage, formatDuration, formatGb, formatNumber, formatPercent, toast } from './utils.js';
-import { initLanguage, onLanguageChange, t, getLanguage } from './i18n.js';
+import { initLanguage, onLanguageChange, t, tn, getLanguage } from './i18n.js';
 import {
     STORAGE_LAST_DIR, STORAGE_RECENT_DIRS, MAX_RECENT_DIRS, SUPPORTED_VIDEO_EXTENSIONS,
     readItem, writeItem, getRenameDefault,

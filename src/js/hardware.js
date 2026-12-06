@@ -81,7 +81,7 @@ export function applyAppInfoToUi(info) {
     set('hwPipeline', encoderPipeline(info));
     set('aboutGpuSummary', t('hw.aboutSummary', { gpu: info.gpu_name || t('hw.noGpuShort'), h264, hevc }));
 
-    if (info.changelog_markdown) renderChangelog(info.changelog_markdown);
+    renderChangelog();
 }
 
 onLanguageChange(() => {

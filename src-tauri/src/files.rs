@@ -327,9 +327,11 @@ pub async fn open_folder(file_path: String) -> Result<ActionResponse, String> {
         return Err("Fichier introuvable".to_string());
     }
 
-    let clean_path = strip_long_prefix(&normalized);
+    let clean_path = strip_long_prefix(&normalized).replace('/', "\\");
+    // raw_arg : explorer exige `/select,"chemin"`; arg() quoterait tout l'argument et
+    // explorer ouvrirait alors son dossier par défaut dès que le chemin contient un espace.
     Command::new("explorer")
-        .arg(format!("/select,{}", clean_path))
+        .raw_arg(format!("/select,\"{}\"", clean_path))
         .spawn()
         .map_err(|e| format!("Erreur lors de l'ouverture de l'explorateur : {}", e))?;
 

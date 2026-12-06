@@ -19,7 +19,7 @@ const RAW = {
     'nav.settings': ['Settings', 'Paramètres'],
     'nav.updates': ['Check for updates', 'Vérifier les mises à jour'],
     'nav.updateAvailable': ['(one update available)', '(une mise à jour disponible)'],
-    'nav.changelog': ['Changelog', 'Changelog'],
+    'nav.changelog': ['What\'s new', 'Nouveautés'],
     'nav.about': ['About', 'À propos'],
     'life.saved': ['saved', 'économisés'],
     'life.sub': ['Total on this PC ({videos})', 'Cumul sur ce PC ({videos})'],
@@ -406,9 +406,9 @@ const RAW = {
     'upd.toastInstallFail': ['Failed to install the update: {error}', 'Échec de l\'installation de la mise à jour : {error}'],
 
     // ---- Changelog / À propos ----
-    'cl.lead': ['Version history.', 'Historique des versions.'],
-    'cl.loading': ['Loading the version history…', 'Chargement de l\'historique des versions…'],
-    'cl.none': ['No changelog entry available.', 'Aucune entrée de changelog disponible.'],
+    'cl.lead': ['Discover what\'s new in each version.', 'Découvrez les nouveautés de chaque version.'],
+    'cl.loading': ['Loading what\'s new…', 'Chargement des nouveautés…'],
+    'cl.none': ['Nothing to show yet.', 'Rien à afficher pour le moment.'],
     'cl.latest': ['Latest update', 'Dernière mise à jour'],
     'about.description': ['Description', 'Description'],
     'about.descriptionText': [
@@ -419,7 +419,7 @@ const RAW = {
     'about.hw': ['Hardware acceleration', 'Accélération matérielle'],
     'about.lifetime': ['Total savings', 'Cumul d\'économies'],
     'about.reduction': ['Average reduction', 'Réduction moyenne'],
-    'about.viewChangelog': ['View the Changelog', 'Voir le Changelog'],
+    'about.viewChangelog': ['See what\'s new', 'Voir les nouveautés'],
 
     // ---- Écran Couper une vidéo ----
     'nav.cut': ['Cut a video', 'Couper une vidéo'],

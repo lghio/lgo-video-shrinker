@@ -1931,7 +1931,7 @@ dependencies = [
 
 [[package]]
 name = "lgo-video-shrinker"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "dunce",
  "regex",

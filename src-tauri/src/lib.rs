@@ -131,14 +131,14 @@ fn menu_labels(language: &str) -> (&'static str, &'static str, &'static str, &'s
         (
             "Menu / Aide",
             "À propos",
-            "Journal des modifications (Changelog)",
+            "Nouveautés",
             "Détecter le GPU RTX / Encodeur",
         )
     } else {
         (
             "Menu / Help",
             "About",
-            "Changelog",
+            "What's new",
             "Detect RTX GPU / Encoder",
         )
     }

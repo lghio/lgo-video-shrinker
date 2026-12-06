@@ -70,7 +70,8 @@ lgo-video-shrinker/
 │       ├── settings.js                # Settings screen: GPU card, default scan options, post-compression options
 │       ├── hardware.js                # GPU/encoder info display and probe_hardware action
 │       ├── updater.js                 # Updates screen: check()/get_latest_release_info, download/install/relaunch, menu badge
-│       ├── changelog.js               # Changelog & About pages rendering
+│       ├── changelog.js               # "What's new" screen rendering (from whatsNew.js)
+│       ├── whatsNew.js                # User-facing bilingual release notes (marketing tone, no jargon)
 │       ├── lifetime.js                # Cumulative lifetime savings (localStorage)
 │       ├── logs.js                    # Collapsible/resizable log panel (collapsed by default)
 │       ├── prefs.js                   # Misc localStorage preferences (rename default, formats…)
@@ -162,7 +163,7 @@ See [CHANGELOG.md](./CHANGELOG.md) for the chronological history of changes.
 ### Native Menu & About / Changelog Screens
 - The native Windows Tauri menu (`Menu / Aide`) emits `menu://action` (`about`, `changelog`, `probe_gpu`) and the frontend navigates to the matching screen (`probe_gpu` → Paramètres + detection). The former top UI bar and modals are replaced by left-menu screens:
   - **À propos**: version, description, stack, GitHub link, cumulative savings (GB, videos, % reduction).
-  - **Changelog**: renders the project's `CHANGELOG.md` (embedded at compile time via `include_str!("../../CHANGELOG.md")`).
+  - **Changelog** screen (labelled **What's new** / **Nouveautés**): consumer-facing, jargon-free, bilingual release notes rendered by `changelog.js` from `src/js/whatsNew.js` (one entry per published version, `{ version, date, title{en,fr}, items[{icon,en,fr}] }`, newest first; checked by `tests/whatsNew.test.mjs`). **Add an entry there for every release.** `CHANGELOG.md` stays the developer-only technical log and is no longer displayed in the UI (still embedded in `get_app_info.changelog_markdown`, unused by the frontend).
 
 ### Safe Deletion via Windows Recycle Bin & Optional Original Filename Replacement
 - Single deletion and batch deletion strictly validate (`validate_video_for_deletion`) that:
@@ -290,7 +291,7 @@ npm run release -- -Version 1.0.1 -Watch
 
 ## Conventions techniques
 
-- **UI Language (i18n)**: English is the default, French is selectable in Settings → Language (`localStorage` key `uiLanguage`, applied live without reload). Never hard-code user-facing text in JS: add a key `[EN, FR]` in `src/js/messages.js` and use `t()` / `tn()`; static HTML uses `data-i18n` (text), `data-i18n-html` (trusted HTML) and `data-i18n-attr="attr:key;…"`. Dynamic renderers register `onLanguageChange(...)` to re-render. Numbers/dates/percents go through `formatNumber` / `formatDate` / `formatPercent` (`utils.js`, locale-aware). Cancellation is detected via `error.cancelled`, never by message text. `tests/i18n.test.mjs` fails if a used key is missing or EN/FR placeholders differ. Not yet translated: messages produced by the Rust backend (still French) and the `CHANGELOG.md` content.
+- **UI Language (i18n)**: English is the default, French is selectable in Settings → Language (`localStorage` key `uiLanguage`, applied live without reload). Never hard-code user-facing text in JS: add a key `[EN, FR]` in `src/js/messages.js` and use `t()` / `tn()`; static HTML uses `data-i18n` (text), `data-i18n-html` (trusted HTML) and `data-i18n-attr="attr:key;…"`. Dynamic renderers register `onLanguageChange(...)` to re-render. Numbers/dates/percents go through `formatNumber` / `formatDate` / `formatPercent` (`utils.js`, locale-aware). Cancellation is detected via `error.cancelled`, never by message text. `tests/i18n.test.mjs` fails if a used key is missing or EN/FR placeholders differ. Not yet translated: messages produced by the Rust backend (still French) and the `CHANGELOG.md` content (developer-only, not shown in the UI).
 - **Process Spawning on Windows**: Every `ffmpeg` or `ffprobe` subprocess must use `CREATE_NO_WINDOW` (`0x08000000`) on Windows so console windows never pop up over the GUI.
 - **File Safety**: Never use permanent file deletion (`os.remove` / `std::fs::remove_file`) on user source videos—always use the Windows Recycle Bin (`send2trash` / `trash::delete`). Temporary `.tmp.mp4` artifacts created by the app are the only files that may be directly removed on failure/cancellation.
 - **Secrets & Keys**: Never commit `.env` files, code-signing certificates, or Tauri updater private keys (`TAURI_SIGNING_PRIVATE_KEY`, `*.key`). Only the public updater key (`pubkey`) belongs in `tauri.conf.json`.
