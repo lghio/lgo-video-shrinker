@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette UI v3 — LGO Video Shrinker (non fonctionnelle)</title>
+<style>
+  :root {
+    --bg: #f3f5f9;
+    --surface: #ffffff;
+    --text: #1a2233;          /* 15.9:1 sur blanc */
+    --muted: #475467;         /* 7.7:1 sur blanc */
+    --border: #667085;        /* 5.0:1 — bordures des champs (≥ 3:1) */
+    --border-soft: #d0d5dd;   /* décoratif uniquement */
+    --primary: #0b57d0;       /* blanc dessus : 6.4:1 */
+    --primary-soft: #dbe7ff;
+    --success: #156f3a;       /* blanc dessus : 6.2:1 */
+    --success-soft: #e3f5ea;
+    --success-text: #0f5132;
+    --danger: #b3261e;        /* blanc dessus : 6.5:1 */
+    --danger-soft: #fde8e6;
+    --danger-text: #7a1712;
+    --warn-soft: #fff4d6;
+    --warn-text: #6b4300;
+    --info-soft: #e7f0ff;
+    --info-text: #0b3d91;
+    --sidebar: #14213d;       /* blanc dessus : 16:1 */
+    --sidebar-muted: #c9d3ea; /* 10.6:1 sur sidebar */
+    --focus-light: #0b57d0;
+    --focus-dark: #ffd54a;    /* 11.3:1 sur sidebar */
+    --log-bg: #0f172a;
+    --log-text: #e2e8f0;
+    --log-muted: #a9b6cc;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; font-size: 15px; color: var(--text); background: var(--bg); }
+  :focus-visible { outline: 3px solid var(--focus-light); outline-offset: 2px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .sidebar :focus-visible, .logs :focus-visible { outline-color: var(--focus-dark); }
+  .skip { position: absolute; left: -999px; top: 8px; background: #fff; color: var(--text); padding: 8px 12px; border: 2px solid var(--primary); z-index: 100; }
+  .skip:focus { left: 8px; }
+
+  .mock-banner { background: var(--warn-soft); color: var(--warn-text); border-bottom: 2px solid #b07400; padding: 6px 14px; font-size: 13px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  .mock-banner button { font: inherit; font-size: 13px; padding: 2px 10px; border: 1px solid var(--warn-text); background: #fff; color: var(--warn-text); border-radius: 4px; cursor: pointer; }
+
+  .app { display: grid; grid-template-columns: 248px 1fr auto; height: calc(100vh - 34px); }
+
+  /* ---------- Menu gauche ---------- */
+  .sidebar { background: var(--sidebar); color: #fff; display: flex; flex-direction: column; padding: 16px 12px; gap: 4px; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 4px 10px 14px; }
+  .brand .logo { font-size: 26px; }
+  .brand strong { font-size: 17px; display: block; line-height: 1.1; }
+  .brand small { color: var(--sidebar-muted); font-size: 12px; }
+  .nav-btn { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 11px 12px; min-height: 44px; border: 0; border-left: 4px solid transparent; border-radius: 6px; background: transparent; color: #fff; font: inherit; cursor: pointer; }
+  .nav-btn:hover { background: rgba(255,255,255,.12); }
+  .nav-btn[aria-current="page"] { background: var(--primary-soft); color: var(--sidebar); border-left-color: var(--primary); font-weight: 700; }
+  .nav-btn .badge-dot { margin-left: auto; background: var(--focus-dark); color: var(--sidebar); font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 10px; }
+  .nav-spacer { flex: 1; }
+  .nav-sep { border: 0; border-top: 1px solid rgba(255,255,255,.25); margin: 8px 4px; }
+  .gpu-chip { margin: 8px 4px 0; padding: 10px 12px; border: 1px solid rgba(255,255,255,.35); border-radius: 8px; font-size: 13px; color: var(--sidebar-muted); }
+  .gpu-chip strong { color: #fff; display: block; font-size: 13px; }
+
+  /* ---------- Zone centrale ---------- */
+  .main { overflow-y: auto; position: relative; min-width: 0; }
+  .screen[hidden] { display: none; }
+  .page-pad { padding: 20px 24px 28px; max-width: 1100px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+  .lead { color: var(--muted); margin: 0 0 18px; }
+
+  .sticky-wrap { position: sticky; top: 0; z-index: 20; background: var(--bg); padding: 12px 24px 0; }
+  .zone { background: var(--surface); border: 1px solid var(--border-soft); border-radius: 10px; padding: 12px 16px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(16,24,40,.08); }
+  .zone-title { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 8px; }
+  .row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field > label, .field > .lbl { font-size: 13px; font-weight: 600; }
+  input[type=text], select { font: inherit; min-height: 40px; padding: 6px 10px; border: 1.5px solid var(--border); border-radius: 6px; background: #fff; color: var(--text); }
+  .grow { flex: 1; min-width: 220px; }
+  fieldset.formats { border: 1.5px solid var(--border); border-radius: 6px; margin: 0; padding: 4px 8px 6px; }
+  fieldset.formats legend { font-size: 13px; font-weight: 600; padding: 0 4px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { position: relative; }
+  .chip input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+  .chip span { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; min-height: 30px; border: 1.5px solid var(--border); border-radius: 16px; background: #fff; font-size: 14px; }
+  .chip input:checked + span { background: var(--primary-soft); border-color: var(--primary); color: var(--info-text); font-weight: 600; }
+  .chip input:checked + span::before { content: "✓"; }
+  .chip input:focus-visible + span { outline: 3px solid var(--focus-light); outline-offset: 2px; }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 6px 16px; font: inherit; font-weight: 600; border-radius: 6px; border: 2px solid transparent; cursor: pointer; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover { background: #0a49ad; }
+  .btn-success { background: var(--success); color: #fff; }
+  .btn-success:hover { background: #0f5a2f; }
+  .btn-outline { background: #fff; color: var(--text); border-color: var(--border); }
+  .btn-outline:hover { background: var(--bg); }
+  .btn-danger-outline { background: #fff; color: var(--danger); border-color: var(--danger); }
+  .btn-danger-outline:hover { background: var(--danger-soft); }
+  .btn-danger { background: var(--danger); color: #fff; }
+  .btn-lg { min-height: 44px; padding: 8px 22px; }
+  .btn[disabled] { background: #e4e7ec; color: #475467; border-color: #98a2b3; cursor: not-allowed; }
+
+  .recent { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 6px; font-size: 13px; color: var(--muted); }
+  .recent button { font: inherit; font-size: 13px; padding: 2px 10px; border: 1px solid var(--border); border-radius: 14px; background: #fff; color: var(--text); cursor: pointer; }
+
+  .stats { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; padding: 8px 16px; }
+  .stat { display: flex; align-items: baseline; gap: 8px; }
+  .stat .v { font-size: 22px; font-weight: 700; }
+  .stat .l { font-size: 13px; color: var(--muted); }
+  .stat.size .v { color: #8a4b00; }
+  .stat.save .v { color: var(--success); }
+  .stat .ic { font-size: 16px; }
+  .stats .lifetime { margin-left: auto; font-size: 13px; color: var(--muted); }
+  .stats .lifetime strong { color: var(--success-text); }
+
+  .list-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 24px 6px; }
+  .list-head .selall { display: flex; align-items: center; gap: 8px; font-weight: 600; min-height: 40px; padding: 0 10px; border: 1.5px solid var(--border); border-radius: 6px; background: #fff; }
+  .list-head .count { margin-left: auto; color: var(--muted); font-size: 14px; }
+  input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); }
+
+  .table-wrap { padding: 0 24px 110px; }
+  table.vt { width: 100%; border-collapse: separate; border-spacing: 0; background: #fff; border: 1px solid var(--border-soft); border-radius: 8px; font-size: 14px; }
+  table.vt caption { text-align: left; padding: 0 0 6px; color: var(--muted); font-size: 13px; caption-side: top; }
+  table.vt th { position: sticky; top: var(--stick-h, 0px); z-index: 15; background: #e9edf5; color: var(--text); font-size: 13px; font-weight: 700; text-align: left; padding: 8px 8px; border-bottom: 2px solid var(--border); white-space: nowrap; }
+  table.vt td { padding: 6px 8px; border-top: 1px solid var(--border-soft); vertical-align: middle; }
+  table.vt tbody tr:first-child td { border-top: 0; }
+  table.vt td:first-child { border-left: 4px solid transparent; width: 36px; }
+  table.vt tr.is-selected td { background: #f1f6ff; }
+  table.vt tr.s-progress td:first-child { border-left-color: var(--primary); }
+  table.vt tr.s-done td:first-child, table.vt tr.s-deleted td:first-child { border-left-color: var(--success); }
+  table.vt tr.s-error td:first-child { border-left-color: var(--danger); }
+  table.vt tr.s-warn td:first-child, table.vt tr.s-skipped td:first-child, table.vt tr.s-cloud td:first-child { border-left-color: #b07400; }
+  td.fname { width: 100%; max-width: 0; }
+  .nm { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub.err { color: var(--danger-text); font-weight: 600; }
+  .sub .ok { color: var(--success-text); }
+  td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
+  td.stat-cell { white-space: nowrap; min-width: 170px; }
+  td.act { white-space: nowrap; text-align: right; }
+  td.act .grp { justify-content: flex-end; flex-wrap: nowrap; }
+  .grp { display: flex; gap: 6px; align-items: center; }
+  .btn-sm { min-height: 34px; padding: 3px 12px; font-size: 14px; border-radius: 6px; }
+  .btn-icon { min-width: 36px; padding: 3px 0; background: #fff; color: var(--text); border-color: var(--border); }
+  .btn-icon:hover { background: var(--bg); }
+  .btn-success-outline { background: #fff; color: var(--success); border-color: var(--success); }
+  .btn-success-outline:hover { background: var(--success-soft); }
+  .st-err { background: var(--danger-soft); color: var(--danger-text); border: 1px solid var(--danger-text); }
+  .status { padding: 2px 9px; }
+  .empty { text-align: center; color: var(--muted); padding: 24px; }
+  .dirty { display: none; align-items: center; gap: 6px; background: var(--warn-soft); color: var(--warn-text); border: 1px solid var(--warn-text); border-radius: 6px; padding: 4px 10px; font-size: 13px; font-weight: 600; }
+  .dirty.on { display: inline-flex; }
+  .toast { position: fixed; right: 340px; bottom: 90px; z-index: 60; background: var(--text); color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.3); }
+  .toast[hidden] { display: none; }
+  .status { display: inline-flex; align-items: center; gap: 5px; border-radius: 12px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .st-todo { background: var(--info-soft); color: var(--info-text); border: 1px solid var(--info-text); }
+  .st-warn { background: var(--warn-soft); color: var(--warn-text); border: 1px solid var(--warn-text); }
+  .st-done { background: var(--success-soft); color: var(--success-text); border: 1px solid var(--success-text); }
+  .progress { height: 8px; background: #e4e7ec; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; margin-top: 4px; }
+  .progress > div { height: 100%; background: var(--primary); }
+
+  /* Barre d'actions flottante en bas (apparaît dès qu'il y a une sélection) */
+  .action-bar { position: sticky; bottom: 0; z-index: 25; background: var(--surface); border-top: 3px solid var(--primary); box-shadow: 0 -4px 14px rgba(16,24,40,.15); padding: 10px 24px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .action-bar[hidden] { display: none; }
+  .action-bar .summary { font-weight: 600; }
+  .action-bar .summary small { display: block; font-weight: 400; color: var(--muted); }
+  .seg { display: inline-flex; border: 1.5px solid var(--border); border-radius: 6px; overflow: hidden; }
+  .seg label { position: relative; }
+  .seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; width: 100%; height: 100%; }
+  .seg span { display: block; padding: 8px 14px; font-size: 14px; background: #fff; }
+  .seg input:checked + span { background: var(--primary); color: #fff; font-weight: 700; }
+  .seg input:checked + span::before { content: "✓ "; }
+  .seg input:focus-visible + span { outline: 3px solid var(--focus-light); outline-offset: -3px; }
+  .action-bar .spacer { flex: 1; }
+  .danger-zone { border-left: 2px solid var(--border-soft); padding-left: 16px; }
+
+  /* ---------- Cartes génériques (écrans secondaires) ---------- */
+  .card { background: #fff; border: 1px solid var(--border-soft); border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(16,24,40,.08); }
+  .kv { display: grid; grid-template-columns: 200px 1fr; gap: 8px 16px; margin: 0; }
+  .kv dt { color: var(--muted); font-weight: 600; }
+  .kv dd { margin: 0; }
+  .alert { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 8px; border: 2px solid; margin-bottom: 16px; }
+  .alert .ic { font-size: 22px; }
+  .alert.ok { background: var(--success-soft); color: var(--success-text); border-color: var(--success-text); }
+  .alert.info { background: var(--info-soft); color: var(--info-text); border-color: var(--info-text); }
+  .alert h2 { margin: 0 0 4px; color: inherit; }
+  .alert p { margin: 0; }
+  .radio-group { display: grid; gap: 8px; border: 0; padding: 0; margin: 0; }
+  .radio-group legend { font-weight: 700; margin-bottom: 6px; }
+  .radio-opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 8px; cursor: pointer; }
+  .radio-opt input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--primary); }
+  .radio-opt small { display: block; color: var(--muted); }
+  a { color: var(--primary); text-decoration: underline; }
+  .timeline h3 { margin: 16px 0 4px; }
+  .timeline ul { margin: 0 0 0 20px; padding: 0; }
+  table.contrast { border-collapse: collapse; width: 100%; font-size: 14px; }
+  table.contrast th, table.contrast td { border: 1px solid var(--border-soft); padding: 6px 10px; text-align: left; }
+  .sw { display: inline-block; padding: 2px 12px; border-radius: 4px; font-weight: 600; }
+
+  /* ---------- Logs ---------- */
+  .logs { background: var(--log-bg); color: var(--log-text); width: 320px; display: flex; flex-direction: column; border-left: 1px solid #000; }
+  .logs.collapsed { width: 52px; }
+  .logs.collapsed .log-body, .logs.collapsed h2, .logs.collapsed .log-status { display: none; }
+  .logs.collapsed header { justify-content: center; padding: 10px 0; }
+  .logs header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #334155; }
+  .logs h2 { font-size: 14px; margin: 0; flex: 1; color: #fff; }
+  .log-status { font-size: 12px; color: #86efac; }
+  .logs button { font: inherit; background: transparent; color: var(--log-text); border: 1px solid var(--log-muted); border-radius: 6px; min-width: 32px; min-height: 32px; cursor: pointer; }
+  .log-body { padding: 10px 12px; font: 12px/1.5 Consolas, monospace; overflow: auto; flex: 1; }
+  .log-body p { margin: 0 0 6px; }
+  .log-body time { color: var(--log-muted); }
+  .log-body .lvl-ok { color: #86efac; }
+  .log-body .lvl-warn { color: #fcd34d; }
+  /* ---------- Mode compact (écrans de 768 px de haut) ---------- */
+  .app { grid-template-columns: 224px 1fr auto; }
+  .sticky-wrap { padding: 8px 16px 0; }
+  .zone { padding: 8px 12px; margin-bottom: 6px; border-radius: 8px; }
+  .crow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .inline-field { display: flex; align-items: center; gap: 6px; }
+  .inline-field label, .lbl { font-size: 13px; font-weight: 600; white-space: nowrap; }
+  input[type=text], select { min-height: 34px; padding: 3px 8px; font-size: 14px; }
+  .btn { min-height: 36px; padding: 4px 14px; font-size: 14px; }
+  .btn-sm { min-height: 34px; }
+  .chip span { min-height: 26px; padding: 1px 8px; font-size: 13px; }
+  .stats { padding: 4px 12px; gap: 6px 24px; }
+  .stat .v { font-size: 18px; }
+  .stat .l { font-size: 12.5px; }
+  .list-head { gap: 6px 8px; padding: 4px 16px 6px; }
+  .list-head .selall { min-height: 34px; font-size: 14px; }
+  .list-head .count { white-space: nowrap; }
+  .table-wrap { padding: 0 16px 80px; }
+  .action-bar { padding: 6px 16px; gap: 6px 12px; }
+  .action-bar .summary { font-size: 14px; line-height: 1.25; }
+  .action-bar .summary small { font-size: 12px; max-width: 260px; }
+  .seg span { padding: 6px 10px; font-size: 13.5px; }
+  .danger-zone { padding-left: 12px; }
+  .sidebar { padding: 12px 10px; }
+  .nav-btn { min-height: 40px; padding: 8px 10px; }
+  @media (max-height: 820px) { .gpu-chip { display: none; } }
+
+  /* ---------- Profils de compression ---------- */
+  .prof-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .prof-head .lead { margin-bottom: 0; max-width: 640px; }
+  .prof-table td { vertical-align: middle; }
+  .pf-row > .seg { justify-self: start; }
+  .list-head { gap: 6px; }
+  .list-head .btn, .action-bar .btn { padding-left: 9px; padding-right: 9px; font-size: 13.5px; }
+  .list-head .selall { padding: 0 8px; font-size: 13.5px; }
+  #q { width: 108px !important; }
+  .list-head select { max-width: 118px; padding-left: 4px; padding-right: 4px; }
+  #sort { max-width: 92px; }
+  .action-bar { gap: 6px 8px; }
+  .action-bar .summary { min-width: 0; white-space: nowrap; }
+  .action-bar .danger-zone { padding-left: 0; border-left: 0; margin-left: 2px; }
+  .action-bar .btn-icon { min-width: 34px; }
+  #profile { max-width: 138px !important; }
+  .prof-table .tag { display: block; width: fit-content; margin: 3px 0 0; }
+  .prof-table td.act { white-space: nowrap; }
+  .list-head select { max-width: 106px; }
+  #sort { max-width: 84px; }
+  .prof-table td.act { white-space: nowrap; text-align: right; }
+  .prof-table td.act .btn { margin-left: 4px; }
+  .prof-table input[type=radio] { width: 20px; height: 20px; accent-color: var(--primary); }
+  .tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--muted); color: var(--muted); margin-left: 6px; }
+  .tag.def { border-color: var(--success-text); color: var(--success-text); background: var(--success-soft); }
+  dialog { border: 2px solid var(--border); border-radius: 10px; padding: 0; width: min(680px, 94vw); max-height: 92vh; color: var(--text); }
+  dialog::backdrop { background: rgba(15, 23, 42, .6); }
+  #profForm { padding: 18px 22px; display: flex; flex-direction: column; max-height: 90vh; }
+  #profForm h2 { margin: 0 0 12px; }
+  .pf-grid { display: grid; gap: 10px; overflow-y: auto; padding: 2px 4px 6px 2px; }
+  .pf-row { display: grid; grid-template-columns: 170px 1fr; gap: 10px; align-items: center; }
+  .pf-row > label, .pf-row > .lbl { font-weight: 600; font-size: 14px; }
+  .pf-hint { margin: -4px 0 0 180px; font-size: 12.5px; color: var(--muted); }
+  .pf-range { display: grid; grid-template-columns: auto 1fr auto 40px; gap: 8px; align-items: center; font-size: 12.5px; color: var(--muted); }
+  .pf-range input { width: 100%; accent-color: var(--primary); }
+  .pf-range output { font-weight: 700; color: var(--text); font-size: 15px; text-align: right; }
+  .pf-err { color: var(--danger-text); font-size: 13px; font-weight: 600; margin-top: 4px; }
+  .pf-adv { border: 1px solid var(--border-soft); border-radius: 6px; padding: 8px 10px; }
+  .pf-adv summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+  .pf-cmd { margin: 4px 0 0; background: var(--log-bg); color: var(--log-text); padding: 10px 12px; border-radius: 6px; font: 12px/1.5 Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
+  .mono { font-family: Consolas, monospace; }
+  .pf-foot { display: flex; justify-content: flex-end; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border-soft); margin-top: 10px; }
+  /* ---------- Confirmation de suppression des originaux ---------- */
+  #delForm { padding: 18px 22px; display: flex; flex-direction: column; max-height: 90vh; }
+  #delForm h2 { margin: 0 0 8px; color: var(--danger-text); }
+  .del-skip { background: var(--info-soft); color: var(--info-text); border: 1px solid var(--info-text); border-radius: 6px; padding: 6px 10px; font-size: 13px; margin-bottom: 8px; }
+  .del-skip[hidden] { display: none; }
+  .del-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; max-height: 40vh; border: 1.5px solid var(--border); border-radius: 8px; }
+  .del-list li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; border-top: 1px solid var(--border-soft); }
+  .del-list li:first-child { border-top: 0; }
+  .del-list .nm { white-space: normal; word-break: break-all; }
+  .del-list .sub { white-space: normal; word-break: break-all; }
+  .del-list .sz { font-weight: 700; white-space: nowrap; color: var(--danger-text); }
+  .del-summary { font-weight: 600; margin: 10px 0 6px; }
+  .del-rename { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+  .btn-danger:hover { background: #8f1d17; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Aller au contenu principal</a>
+
+<div class="mock-banner" role="note">
+  <strong>MAQUETTE non fonctionnelle</strong> — v3 proposée, à valider avant codage.
+  <span>État de l'écran « Mises à jour » :</span>
+  <button type="button" id="toggleUpdateState">Basculer : à jour ⇄ nouvelle version</button>
+</div>
+
+<div class="app">
+  <!-- ===================== MENU GAUCHE ===================== -->
+  <nav class="sidebar" aria-label="Navigation principale">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">🎬</span>
+      <div><strong>Video Shrinker</strong><small>v2.0.0</small></div>
+    </div>
+
+    <button class="nav-btn" data-screen="compress" aria-current="page"><span aria-hidden="true">🗜️</span> Compresser mes vidéos</button>
+    <button class="nav-btn" data-screen="settings"><span aria-hidden="true">⚙️</span> Paramètres</button>
+    <button class="nav-btn" data-screen="updates"><span aria-hidden="true">🔄</span> Vérifier les mises à jour <span class="badge-dot" id="updateDot" hidden>1</span></button>
+
+    <div class="nav-spacer"></div>
+    <hr class="nav-sep">
+    <button class="nav-btn" data-screen="changelog"><span aria-hidden="true">📋</span> Changelog</button>
+    <button class="nav-btn" data-screen="about"><span aria-hidden="true">ℹ️</span> À propos</button>
+    <button class="nav-btn" data-screen="palette" style="border:1px dashed var(--focus-dark);margin-top:8px"><span aria-hidden="true">🎨</span> (Maquette) Palette &amp; contrastes</button>
+
+    <div class="gpu-chip"><strong><span aria-hidden="true">✅</span> GPU RTX détecté</strong>NVIDIA RTX 3070 · NVENC</div>
+    <div class="gpu-chip" style="margin-top:6px"><strong><span aria-hidden="true">🏆</span> 1,69 GB économisés</strong>Cumul sur ce PC (4 vidéos)</div>
+  </nav>
+
+  <!-- ===================== ZONE CENTRALE ===================== -->
+  <main class="main" id="main" tabindex="-1">
+
+    <!-- ===== Écran 1 : Compresser mes vidéos ===== -->
+    <section class="screen" id="screen-compress" aria-labelledby="h-compress">
+      <div class="sticky-wrap">
+        <!-- Zone sticky 1 : où chercher + critères (2 lignes) -->
+        <section class="zone" aria-label="Recherche des vidéos">
+          <h1 id="h-compress" class="sr-only">Compresser mes vidéos</h1>
+          <div class="crow">
+            <div class="inline-field grow"><label for="dir">Répertoire</label>
+              <input type="text" id="dir" value="C:\eli" style="flex:1;min-width:0" title="Saisissez un chemin ou glissez-déposez un dossier dans la fenêtre"></div>
+            <button class="btn btn-sm btn-outline" type="button"><span aria-hidden="true">📁</span> Parcourir…</button>
+            <div class="inline-field"><label for="recent" class="sr-only">Dossiers récents</label>
+              <select id="recent" style="width:120px"><option>🕘 Récents…</option><option>C:\eli</option><option>…\laure\Videos</option></select></div>
+            <button class="btn btn-primary" type="button" id="scanBtn"><span aria-hidden="true">🔍</span> Scanner à nouveau</button>
+          </div>
+          <div class="crow" style="margin-top:6px">
+            <div class="inline-field"><label for="minsize">Taille min.</label>
+              <select id="minsize"><option>≥ 50 MB</option><option selected>≥ 100 MB</option><option>≥ 500 MB</option><option>≥ 1 GB</option></select></div>
+            <div class="inline-field" role="group" aria-labelledby="fmtLbl"><span id="fmtLbl" class="lbl">Types</span>
+              <div class="chips" id="fmtChips"></div></div>
+            <span class="dirty" id="dirtyHint" role="status"><span aria-hidden="true">⚠️</span> Critères modifiés : relancez le scan</span>
+          </div>
+        </section>
+
+        <!-- Zone sticky 2 : résultats du filtre -->
+        <section class="zone stats" aria-label="Résultat du scan" role="status">
+          <div class="stat"><span class="ic" aria-hidden="true">🎞️</span><span class="v">17</span><span class="l">vidéos trouvées</span></div>
+          <div class="stat size"><span class="ic" aria-hidden="true">💾</span><span class="v">10,90 GB</span><span class="l">taille totale</span></div>
+          <div class="stat save"><span class="ic" aria-hidden="true">📉</span><span class="v">~5,45 GB</span><span class="l">économie potentielle (≈ 50 %)</span></div>
+        </section>
+      </div>
+
+      <!-- Barre de liste : sélection rapide + recherche + filtre + tri (1 ligne) -->
+      <div class="list-head" role="group" aria-label="Sélection et filtres de la liste">
+        <label class="selall"><input type="checkbox" id="selAll"> Tout sélectionner</label>
+        <button class="btn btn-sm btn-outline" type="button" id="deselAll">Tout désélectionner</button>
+        <button class="btn btn-sm btn-outline" type="button" id="selTodo" title="Sélectionne uniquement les vidéos au statut « À compresser »" aria-label="Sélectionner uniquement les vidéos à compresser"><span aria-hidden="true">☑</span> À compresser</button>
+        <label for="q" class="sr-only">Rechercher par nom ou sous-dossier</label>
+        <input type="text" id="q" placeholder="🔍 Rechercher…" style="width:130px">
+        <label for="st" class="sr-only">Filtrer par statut</label>
+        <select id="st" aria-label="Filtrer par statut">
+          <option value="all">Tous statuts</option><option value="todo">À compresser</option><option value="progress">En cours</option><option value="done">Compressées</option>
+          <option value="warn">Déjà optimisées</option><option value="cloud">OneDrive en ligne</option><option value="skipped">Sans gain</option><option value="error">En erreur</option><option value="deleted">Original supprimé</option>
+        </select>
+        <label for="sort" class="sr-only">Trier par</label>
+        <select id="sort"><option value="size">↓ Taille</option><option value="name">A→Z Nom</option><option value="dur">↓ Durée</option></select>
+        <span class="sr-only" id="countLbl" aria-live="polite">17 / 17</span>
+      </div>
+
+      <div class="table-wrap">
+        <table class="vt" id="vt">
+          <caption class="sr-only">Liste des vidéos trouvées, une ligne par fichier</caption>
+          <thead><tr>
+            <th scope="col"><span class="sr-only">Sélection</span></th>
+            <th scope="col">Fichier <span id="countTh" style="font-weight:400;color:var(--muted)"></span></th>
+            <th scope="col" style="text-align:right">Taille</th>
+            <th scope="col">Statut</th>
+            <th scope="col" style="text-align:right">Actions</th>
+          </tr></thead>
+          <tbody id="videoList"></tbody>
+        </table>
+      </div>
+      <div class="toast" id="toast" role="status" hidden></div>
+
+      <!-- Barre d'actions : visible dès qu'au moins 1 vidéo est cochée -->
+      <div class="action-bar" id="actionBar" role="region" aria-label="Actions sur la sélection" hidden>
+        <div class="summary" aria-live="polite"><span id="selCount">0</span> sélectionnée(s)<small id="selSize"></small></div>
+        <div class="inline-field">
+          <label class="lbl" for="profile">Profil</label>
+          <select id="profile" style="max-width:210px"></select>
+          <button type="button" class="btn btn-sm btn-icon" id="manageProfiles" title="Gérer les profils de compression" aria-label="Gérer les profils de compression"><span aria-hidden="true">⚙️</span></button>
+        </div>
+        <div class="spacer"></div>
+        <button class="btn btn-success" type="button" id="batchCompress"><span aria-hidden="true">🗜️</span> Compresser la sélection <span id="nCompress"></span></button>
+        <div class="danger-zone">
+          <button class="btn btn-danger-outline" type="button" id="batchDelete"><span aria-hidden="true">♻️</span> Supprimer les originaux <span id="nDelete"></span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Écran 2 : Paramètres ===== -->
+    <section class="screen page-pad" id="screen-settings" aria-labelledby="h-settings" hidden>
+      <h1 id="h-settings">Paramètres</h1>
+      <p class="lead">Réglages de l'application, enregistrés automatiquement.</p>
+
+      <div class="card">
+        <h2>Accélération matérielle (GPU)</h2>
+        <dl class="kv">
+          <dt>Carte graphique</dt><dd>NVIDIA GeForce RTX 3070</dd>
+          <dt>Statut RTX</dt><dd><span class="status st-done">✅ RTX NVENC actif</span></dd>
+          <dt>Encodeurs</dt><dd><code>h264_nvenc</code> · <code>hevc_nvenc</code></dd>
+        </dl>
+        <p style="margin:14px 0 0"><button class="btn btn-outline" type="button"><span aria-hidden="true">🔎</span> Détecter GPU RTX</button></p>
+      </div>
+
+      <div class="card" id="profilesCard">
+        <div class="prof-head">
+          <div><h2 style="margin:0">Profils de compression FFmpeg</h2>
+            <p class="lead" style="margin:4px 0 0">Le profil « par défaut » est présélectionné dans « Compresser mes vidéos » ; le profil choisi s'applique à toute la sélection (même profil en lot). Il faut garder au moins un profil.</p></div>
+          <button class="btn btn-primary" type="button" id="newProfile"><span aria-hidden="true">＋</span> Nouveau profil</button>
+        </div>
+        <table class="contrast prof-table">
+          <caption class="sr-only">Liste des profils de compression</caption>
+          <thead><tr><th scope="col">Défaut</th><th scope="col">Profil</th><th scope="col">Codec</th><th scope="col">Largeur</th><th scope="col">Qualité</th><th scope="col">Vitesse</th><th scope="col" style="text-align:right">Actions</th></tr></thead>
+          <tbody id="profBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Scan par défaut</h2>
+        <div class="row">
+          <div class="field"><label for="dmin">Taille minimale par défaut</label><select id="dmin"><option>≥ 100 MB</option></select></div>
+        </div>
+        <h3 style="font-size:15px;margin:16px 0 6px">Formats vidéo pris en charge</h3>
+        <p class="lead" style="margin-bottom:8px">Tous sont convertis en <code>.mp4</code> (H.264 ou H.265). Cochez ceux à chercher par défaut.</p>
+        <table class="contrast">
+          <thead><tr><th scope="col">Chercher</th><th scope="col">Extension</th><th scope="col">Format</th><th scope="col">Sortie</th></tr></thead>
+          <tbody>
+            <tr><td><input type="checkbox" checked aria-label="Chercher les .mp4"></td><td><code>.mp4</code></td><td>MPEG-4 (le plus courant)</td><td><code>_compressed.mp4</code></td></tr>
+            <tr><td><input type="checkbox" checked aria-label="Chercher les .mkv"></td><td><code>.mkv</code></td><td>Matroska</td><td><code>_compressed.mp4</code></td></tr>
+            <tr><td><input type="checkbox" checked aria-label="Chercher les .mov"></td><td><code>.mov</code></td><td>QuickTime (iPhone, appareils photo)</td><td><code>_compressed.mp4</code></td></tr>
+            <tr><td><input type="checkbox" checked aria-label="Chercher les .avi"></td><td><code>.avi</code></td><td>Audio Video Interleave (anciens fichiers)</td><td><code>_compressed.mp4</code></td></tr>
+            <tr><td><input type="checkbox" checked aria-label="Chercher les .webm"></td><td><code>.webm</code></td><td>WebM (enregistrements navigateur)</td><td><code>_compressed.mp4</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Après compression</h2>
+        <label style="display:flex;gap:10px;align-items:center"><input type="checkbox" checked> Renommer <code>_compressed.mp4</code> avec le nom d'origine après envoi à la corbeille</label>
+        <p style="margin:12px 0 0"><button class="btn btn-danger-outline" type="button">Réinitialiser le cumul d'économies…</button></p>
+      </div>
+    </section>
+
+    <!-- ===== Écran 3 : Mises à jour ===== -->
+    <section class="screen page-pad" id="screen-updates" aria-labelledby="h-updates" hidden>
+      <h1 id="h-updates">Mises à jour</h1>
+      <p class="lead">Vérifiée le 06/12/2026 à 09:15.</p>
+
+      <div id="upd-ok">
+        <div class="alert ok" role="status"><span class="ic" aria-hidden="true">✅</span>
+          <div><h2>Vous utilisez la dernière version</h2><p>LGO Video Shrinker v2.0.0 est à jour.</p></div></div>
+      </div>
+      <div id="upd-new" hidden>
+        <div class="alert info" role="status"><span class="ic" aria-hidden="true">⬆️</span>
+          <div><h2>Nouvelle version disponible : v2.1.0</h2><p>Publiée le 05/12/2026. Vous utilisez la v2.0.0.</p></div></div>
+      </div>
+
+      <div class="card">
+        <dl class="kv">
+          <dt>Version installée</dt><dd>v2.0.0</dd>
+          <dt>Dernière version</dt><dd id="lastVer">v2.0.0</dd>
+          <dt>Date de publication</dt><dd id="lastDate">28/11/2026</dd>
+          <dt>Dépôt GitHub</dt><dd><a href="https://github.com/lghio/lgo-video-shrinker">github.com/lghio/lgo-video-shrinker</a></dd>
+          <dt>Notes de version</dt><dd><a href="#">Voir sur GitHub (nouvel onglet)</a></dd>
+        </dl>
+        <p style="margin:16px 0 0;display:flex;gap:10px">
+          <button class="btn btn-outline" type="button"><span aria-hidden="true">🔄</span> Vérifier maintenant</button>
+          <button class="btn btn-primary" type="button" id="installBtn" hidden><span aria-hidden="true">⬇️</span> Installer et redémarrer</button>
+        </p>
+      </div>
+    </section>
+
+    <!-- ===== Écran 4 : Changelog ===== -->
+    <section class="screen page-pad" id="screen-changelog" aria-labelledby="h-changelog" hidden>
+      <h1 id="h-changelog">Changelog</h1>
+      <p class="lead">Historique des versions.</p>
+      <div class="card timeline">
+        <h3>v2.0.0 — 28/11/2026</h3>
+        <ul><li>Support H.265 / HEVC</li><li>Scan parallèle multi-formats</li><li>Cumul historique des économies</li></ul>
+        <h3>v1.1.0 — 15/11/2026</h3>
+        <ul><li>Migration Tauri v2 + mises à jour automatiques</li></ul>
+      </div>
+    </section>
+
+    <!-- ===== Écran 5 : À propos ===== -->
+    <section class="screen page-pad" id="screen-about" aria-labelledby="h-about" hidden>
+      <h1 id="h-about">À propos</h1>
+      <p class="lead">LGO Video Shrinker v2.0.0</p>
+      <div class="card">
+        <dl class="kv">
+          <dt>Description</dt><dd>Compression de vidéos volumineuses avec FFmpeg et envoi sécurisé des originaux à la corbeille Windows.</dd>
+          <dt>Stack</dt><dd>Tauri v2 · Rust · FFmpeg</dd>
+          <dt>Dépôt</dt><dd><a href="https://github.com/lghio/lgo-video-shrinker">github.com/lghio/lgo-video-shrinker</a></dd>
+          <dt>Cumul d'économies</dt><dd>1,69 GB (4 vidéos)</dd>
+        </dl>
+      </div>
+    </section>
+
+    <!-- ===== Écran mockup : palette ===== -->
+    <section class="screen page-pad" id="screen-palette" aria-labelledby="h-palette" hidden>
+      <h1 id="h-palette">Palette et contrastes (WCAG 2.1 AA / RGAA 3.2 &amp; 3.3)</h1>
+      <p class="lead">Calculés avec la formule de luminance relative WCAG. Seuil : texte ≥ 4,5:1, composants d'interface ≥ 3:1.</p>
+      <div class="card">
+        <table class="contrast">
+          <thead><tr><th scope="col">Usage</th><th scope="col">Aperçu</th><th scope="col">Ratio</th></tr></thead>
+          <tbody>
+            <tr><td>Texte principal sur blanc</td><td><span class="sw" style="background:#fff;color:#1a2233;border:1px solid #d0d5dd">Texte</span></td><td>15,9:1 ✅</td></tr>
+            <tr><td>Texte secondaire sur blanc</td><td><span class="sw" style="background:#fff;color:#475467;border:1px solid #d0d5dd">Texte</span></td><td>7,7:1 ✅</td></tr>
+            <tr><td>Bouton primaire « Scanner à nouveau »</td><td><span class="sw" style="background:#0b57d0;color:#fff">Scanner</span></td><td>6,4:1 ✅</td></tr>
+            <tr><td>Bouton « Compresser la sélection »</td><td><span class="sw" style="background:#156f3a;color:#fff">Compresser</span></td><td>6,2:1 ✅</td></tr>
+            <tr><td>Bouton « Supprimer » (plein / contour)</td><td><span class="sw" style="background:#b3261e;color:#fff">Supprimer</span></td><td>6,5:1 ✅</td></tr>
+            <tr><td>Menu actif (texte marine sur bleu clair)</td><td><span class="sw" style="background:#dbe7ff;color:#14213d">Compresser</span></td><td>12,8:1 ✅</td></tr>
+            <tr><td>Menu : texte secondaire sur marine</td><td><span class="sw" style="background:#14213d;color:#c9d3ea">Version</span></td><td>10,6:1 ✅</td></tr>
+            <tr><td>Badge « À compresser »</td><td><span class="sw" style="background:#e7f0ff;color:#0b3d91">À compresser</span></td><td>8,8:1 ✅</td></tr>
+            <tr><td>Badge « Déjà optimisé / OneDrive »</td><td><span class="sw" style="background:#fff4d6;color:#6b4300">Déjà optimisé</span></td><td>7,9:1 ✅</td></tr>
+            <tr><td>Badge « Compressé »</td><td><span class="sw" style="background:#e3f5ea;color:#0f5132">Compressé</span></td><td>8,3:1 ✅</td></tr>
+            <tr><td>Logs : texte / secondaire</td><td><span class="sw" style="background:#0f172a;color:#e2e8f0">Log</span> <span class="sw" style="background:#0f172a;color:#a9b6cc">09:15</span></td><td>14,5:1 / 8,7:1 ✅</td></tr>
+            <tr><td>Bordure des champs et cases</td><td><span class="sw" style="background:#fff;color:#1a2233;border:2px solid #667085">Champ</span></td><td>5,0:1 ✅ (≥ 3:1)</td></tr>
+            <tr><td>Focus clavier (fond clair / fond marine)</td><td><span class="sw" style="background:#fff;outline:3px solid #0b57d0;outline-offset:2px">Focus</span> <span class="sw" style="background:#14213d;color:#fff;outline:3px solid #ffd54a;outline-offset:2px">Focus</span></td><td>6,4:1 / 11,3:1 ✅</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h2>Autres points RGAA pris en compte</h2>
+        <ul>
+          <li>Aucune information portée par la couleur seule : chaque statut a une icône <em>et</em> un texte ; la sélection a une case cochée <em>et</em> une barre latérale ; la qualité choisie est marquée « ✓ ».</li>
+          <li>Repères ARIA : <code>nav</code>, <code>main</code>, lien d'évitement, <code>aria-current="page"</code> sur le menu actif, <code>role="status"</code> pour les compteurs.</li>
+          <li>Tous les champs ont un <code>label</code> visible ; <code>fieldset/legend</code> pour les groupes (formats, codec, qualité).</li>
+          <li>Focus clavier toujours visible (3 px), cibles ≥ 40 px, navigation complète au clavier.</li>
+          <li>Fond dégradé violet supprimé : fond neutre uni pour garantir les contrastes.</li>
+          <li>Action destructive « Supprimer les originaux… » en contour rouge, isolée à droite, avec confirmation (modale existante).</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================== LOGS ===================== -->
+  <aside class="logs collapsed" id="logs" aria-label="Logs serveur">
+    <header>
+      <h2>📜 Logs serveur</h2>
+      <span class="log-status">● Connecté</span>
+      <button type="button" id="logToggle" aria-label="Afficher le panneau de logs" aria-expanded="false">▶</button>
+    </header>
+    <div class="log-body" role="log" aria-live="off">
+      <p><time>09:15:32</time> <span class="lvl-ok">[Init]</span> VideoShrinker v2.0.0 prêt — GPU RTX détecté : NVIDIA GeForce RTX 3070 (h264_nvenc / hevc_nvenc)</p>
+      <p><time>09:15:33</time> [Updater] Application à jour.</p>
+      <p><time>09:15:46</time> [SCAN] Analyse de 'C:\eli' (taille min : 0,1 GB)…</p>
+      <p><time>09:15:47</time> <span class="lvl-warn">[SCAN]</span> 17 vidéo(s) trouvée(s) (10,9 GB) · Cloud-only OneDrive : 0 · Déjà optimisées : 12</p>
+    </div>
+  </aside>
+</div>
+
+<dialog id="profDlg" aria-labelledby="profDlgTitle">
+  <form id="profForm" novalidate>
+    <h2 id="profDlgTitle">Nouveau profil</h2>
+    <div class="pf-grid">
+      <div class="pf-row"><label for="pName">Nom du profil</label>
+        <div><input type="text" id="pName" maxlength="40" required aria-describedby="pNameErr" style="width:100%"><div id="pNameErr" class="pf-err" role="alert" hidden></div></div></div>
+
+      <div class="pf-row"><span class="lbl" id="pCodecLbl">Codec vidéo</span>
+        <div class="seg" role="radiogroup" aria-labelledby="pCodecLbl">
+          <label><input type="radio" name="pCodec" value="h264" checked><span>H.264</span></label>
+          <label><input type="radio" name="pCodec" value="hevc"><span>H.265 / HEVC</span></label>
+        </div></div>
+      <p class="pf-hint">H.264 : compatibilité maximale. HEVC : fichiers ≈ 35 % plus petits, lecture native Windows / macOS / iOS.</p>
+
+      <div class="pf-row"><label for="pRes">Largeur maximale</label>
+        <select id="pRes"><option value="480">480 px</option><option value="1280">1280 px (≈ 720p)</option><option value="1920">1920 px (≈ 1080p)</option><option value="0">Résolution d'origine</option></select></div>
+      <p class="pf-hint">Une vidéo plus petite que cette largeur n'est jamais agrandie.</p>
+
+      <div class="pf-row"><label for="pCrf">Qualité (CRF)</label>
+        <div class="pf-range"><span aria-hidden="true">Qualité max</span><input type="range" id="pCrf" min="18" max="34" step="1" aria-describedby="pCrfOut"><span aria-hidden="true">Fichier petit</span><output id="pCrfOut" for="pCrf">23</output></div></div>
+      <p class="pf-hint">Plus la valeur est basse, meilleure est la qualité (et plus le fichier est gros). Convertie automatiquement selon l'encodeur (GPU : CQ = CRF + 3).</p>
+
+      <div class="pf-row"><label for="pPreset">Vitesse d'encodage</label>
+        <select id="pPreset"><option value="fast">Rapide</option><option value="medium">Moyenne</option><option value="slow">Lente (meilleure compression)</option></select></div>
+
+      <div class="pf-row"><label for="pAudio">Audio</label>
+        <select id="pAudio"><option value="auto">Copier si AAC ≤ 128 kbps, sinon AAC 128 kbps</option><option value="aac128">Toujours AAC 128 kbps</option><option value="aac192">Toujours AAC 192 kbps</option></select></div>
+
+      <div class="pf-row"><label for="pEnc">Encodeur</label>
+        <select id="pEnc"><option value="auto">Automatique (GPU si disponible)</option><option value="cpu">CPU uniquement (libx264 / libx265)</option></select></div>
+
+      <details class="pf-adv"><summary>Avancé : arguments FFmpeg supplémentaires</summary>
+        <label for="pExtra" class="pf-hint" style="display:block">Ajoutés tels quels à la commande. Réservé aux utilisateurs avertis.</label>
+        <input type="text" id="pExtra" placeholder="ex. -vf unsharp -r 30" style="width:100%" class="mono"></details>
+
+      <div><span class="lbl">Commande FFmpeg générée (aperçu)</span><pre id="pCmd" class="pf-cmd" tabindex="0"></pre></div>
+    </div>
+    <div class="pf-foot">
+      <button type="button" class="btn btn-outline" id="pCancel">Annuler</button>
+      <button type="submit" class="btn btn-primary" id="pSave">Enregistrer le profil</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="delDlg" aria-labelledby="delTitle" aria-describedby="delDesc">
+  <form id="delForm" method="dialog" novalidate>
+    <h2 id="delTitle"><span aria-hidden="true">♻️</span> Envoyer les originaux à la corbeille ?</h2>
+    <p id="delDesc" class="pf-hint" style="margin:0 0 8px;font-size:14px">Ces fichiers seront déplacés dans la corbeille Windows : vous pourrez les restaurer. Leur version compressée est conservée.</p>
+    <div id="delSkip" class="del-skip" role="note" hidden></div>
+    <ul id="delList" class="del-list" tabindex="0" aria-label="Liste des fichiers originaux à envoyer à la corbeille"></ul>
+    <p id="delSummary" class="del-summary"></p>
+    <label class="del-rename"><input type="checkbox" id="delRename" checked> <span><span aria-hidden="true">✏️</span> Garder le nom d'origine : renommer <code>_compressed.mp4</code> après l'envoi à la corbeille</span></label>
+    <div class="pf-foot">
+      <button type="button" class="btn btn-outline" id="delCancel" autofocus>Annuler</button>
+      <button type="submit" class="btn btn-danger" id="delConfirm"><span aria-hidden="true">♻️</span> Envoyer à la corbeille</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+  const V = (n, p, size, dur, durMin, res, br, s, sel, extra = {}) => ({ n, p, size, dur, durMin, res, br, s, sel, ...extra });
+  const videos = [
+    V("2026_11_Prashad course_video7.mp4", "Prashad", 1.73, "2h 27m", 147, "1920×1080", "1,68 Mbps", "todo", true),
+    V("2026_11_Prashad course_video6.mp4", "Prashad", 1.41, "2h 02m", 122, "1920×1080", "1,66 Mbps", "todo", true),
+    V("mariage_clip_final.mkv", "Famille", 1.12, "48m", 48, "3840×2160", "3,10 Mbps", "progress", true, { pct: 42 }),
+    V("vacances_2025.mp4", "Famille", 0.84, "31m", 31, "1920×1080", "0,9 Mbps", "warn", false),
+    V("captation_conference.mkv", "Pro\\Conferences", 0.78, "1h 05m", 65, "1920×1080", "1,6 Mbps", "cloud", false),
+    V("formation_ffmpeg.mp4", "Cours", 0.66, "55m", 55, "1920×1080", "1,6 Mbps", "todo", true),
+    V("reunion_equipe.mp4", "Pro", 0.62, "58m", 58, "1280×720", "1,2 Mbps", "done", true, { out: "0,30 GB", red: 52 }),
+    V("anniversaire_lea.mov", "Famille", 0.58, "22m", 22, "1920×1080", "3,5 Mbps", "todo", true),
+    V("tuto_rust_partie2.mp4", "Cours", 0.55, "1h 10m", 70, "1920×1080", "1,0 Mbps", "todo", false),
+    V("drone_plage.mov", "Vacances", 0.52, "9m", 9, "3840×2160", "7,8 Mbps", "skipped", false),
+    V("webinaire_q3.webm", "Pro", 0.47, "40m", 40, "1280×720", "1,3 Mbps", "error", false, { msg: "FFmpeg a échoué : flux audio illisible (voir les logs)" }),
+    V("soiree_nouvel_an.mp4", "Famille", 0.44, "18m", 18, "1920×1080", "3,3 Mbps", "done", false, { out: "0,21 GB", red: 52 }),
+    V("conference_2019.avi", "Archives", 0.41, "1h 20m", 80, "640×480", "0,7 Mbps", "todo", true),
+    V("stage_judo.mkv", "Famille", 0.33, "14m", 14, "1920×1080", "3,1 Mbps", "todo", false),
+    V("sauvegarde_telephone.mp4", "Téléphone", 0.20, "6m", 6, "1920×1080", "4,4 Mbps", "deleted", false, { out: "0,09 GB", red: 55 }),
+    V("cours_python_intro.mkv", "Cours", 0.14, "35m", 35, "1280×720", "0,5 Mbps", "warn", false),
+    V("clip_test.mp4", "Divers", 0.10, "2m", 2, "1920×1080", "5,0 Mbps", "todo", false),
+  ];
+  videos.forEach(v => v.ext = v.n.split(".").pop());
+  const fmt = n => n.toFixed(2).replace(".", ",");
+  const COMPRESSIBLE = ["todo", "warn", "cloud", "skipped", "error"];
+
+  const badge = v => ({
+    todo: '<span class="status st-todo"><span aria-hidden="true">🗜️</span> À compresser</span>',
+    warn: '<span class="status st-warn" title="Débit déjà faible : gain probablement faible"><span aria-hidden="true">⚠️</span> Déjà optimisé</span>',
+    cloud: '<span class="status st-warn" title="Stocké en ligne sur OneDrive : téléchargé seulement si vous lancez la compression"><span aria-hidden="true">☁️</span> OneDrive en ligne</span>',
+    skipped: '<span class="status st-warn" title="Le fichier compressé était plus gros : supprimé, original conservé"><span aria-hidden="true">ℹ️</span> Sans gain</span>',
+    error: '<span class="status st-err"><span aria-hidden="true">❌</span> Erreur</span>',
+    done: `<span class="status st-done"><span aria-hidden="true">✅</span> Compressée −${v.red} %</span>`,
+    deleted: '<span class="status st-done"><span aria-hidden="true">♻️</span> Original à la corbeille</span>',
+    progress: `<span class="status st-todo"><span aria-hidden="true">⏳</span> ${v.pct} % · 1,8× · ~4 min</span><div class="progress" role="progressbar" aria-valuenow="${v.pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Compression de ${v.n}"><div style="width:${v.pct}%"></div></div>`,
+  })[v.s];
+
+  const iconBtn = (act, i, icon, label) => `<button type="button" class="btn btn-sm btn-icon" data-act="${act}" data-i="${i}" title="${label}" aria-label="${label} : ${videos[i].n}"><span aria-hidden="true">${icon}</span></button>`;
+  const actions = (v, i) => {
+    const play = iconBtn("play", i, "▶", "Lire l'original");
+    const playC = iconBtn("playc", i, "🎬", "Lire le fichier compressé");
+    const dir = iconBtn("dir", i, "📂", "Ouvrir le dossier");
+    const name = v.n.replace(/"/g, "");
+    switch (v.s) {
+      case "progress": return `${play}${dir}<button type="button" class="btn btn-sm btn-danger-outline" data-act="stop" data-i="${i}" aria-label="Arrêter la compression de ${name}"><span aria-hidden="true">⏹️</span> Arrêter</button>`;
+      case "done": return `${play}${playC}${dir}<button type="button" class="btn btn-sm btn-danger-outline" data-act="del" data-i="${i}" aria-label="Supprimer l'original de ${name}"><span aria-hidden="true">🗑️</span> Supprimer l'original</button>`;
+      case "deleted": return `<button type="button" class="btn btn-sm btn-icon" disabled title="Original supprimé" aria-label="Lire l'original indisponible : supprimé"><span aria-hidden="true">▶</span></button>${playC}${dir}`;
+      case "error": return `${play}${dir}<button type="button" class="btn btn-sm btn-success-outline" data-act="compress" data-i="${i}" aria-label="Réessayer la compression de ${name}"><span aria-hidden="true">🔁</span> Réessayer</button>`;
+      default: return `${play}${dir}<button type="button" class="btn btn-sm btn-success-outline" data-act="compress" data-i="${i}" aria-label="Compresser ${name}"><span aria-hidden="true">🗜️</span> Compresser</button>`;
+    }
+  };
+  const subline = v => {
+    if (v.s === "error") return `<div class="sub err">${v.msg}</div>`;
+    const tail = (v.s === "done" || v.s === "deleted") ? `<span class="ok"> · → ${v.n.replace(/\.\w+$/, "")}_compressed.mp4 (${v.out})</span>` : "";
+    return `<div class="sub" title="C:\\eli\\${v.p}">${v.p} · ${v.dur} · ${v.res} · ${v.br}${tail}</div>`;
+  };
+
+  // Chips de formats avec le nombre de fichiers trouvés
+  const fmtBox = document.getElementById("fmtChips");
+  [".mp4", ".mkv", ".mov", ".avi", ".webm"].forEach(e => {
+    const n = videos.filter(v => "." + v.ext === e).length;
+    fmtBox.insertAdjacentHTML("beforeend", `<label class="chip"><input type="checkbox" checked><span>${e} <small>(${n})</small></span></label>`);
+  });
+  const dirty = document.getElementById("dirtyHint");
+  ["fmtChips", "minsize", "dir"].forEach(id => document.getElementById(id).addEventListener("change", () => dirty.classList.add("on")));
+  document.getElementById("dir").addEventListener("input", () => dirty.classList.add("on"));
+
+  const list = document.getElementById("videoList");
+  const bar = document.getElementById("actionBar");
+  const selAll = document.getElementById("selAll");
+  const toastEl = document.getElementById("toast");
+  let toastT;
+  const toast = msg => { toastEl.textContent = msg; toastEl.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => toastEl.hidden = true, 2500); };
+  const $ = id => document.getElementById(id);
+
+  function visible() {
+    const q = $("q").value.trim().toLowerCase(), st = $("st").value, so = $("sort").value;
+    const r = videos.map((v, i) => ({ v, i })).filter(({ v }) => (st === "all" || v.s === st) && (!q || (v.n + " " + v.p).toLowerCase().includes(q)));
+    r.sort((a, b) => so === "name" ? a.v.n.localeCompare(b.v.n) : so === "dur" ? b.v.durMin - a.v.durMin : b.v.size - a.v.size);
+    return r;
+  }
+  function render() {
+    const rows = visible();
+    list.innerHTML = rows.map(({ v, i }) => `
+      <tr class="s-${v.s}${v.sel ? " is-selected" : ""}">
+        <td><input type="checkbox" data-i="${i}" aria-label="Sélectionner ${v.n}" ${v.sel ? "checked" : ""}></td>
+        <td class="fname"><div class="nm" title="${v.n}">${v.n}</div>${subline(v)}</td>
+        <td class="num">${fmt(v.size)} GB</td>
+        <td class="stat-cell">${badge(v)}</td>
+        <td class="act"><div class="grp">${actions(v, i)}</div></td>
+      </tr>`).join("") || '<tr><td colspan="5" class="empty">Aucune vidéo ne correspond aux filtres.</td></tr>';
+    $("countLbl").textContent = `${rows.length} vidéos affichées sur ${videos.length}`;
+    $("countTh").textContent = `(${rows.length}/${videos.length})`;
+    refresh(rows);
+  }
+  function refresh(rows = visible()) {
+    const sel = videos.filter(v => v.sel);
+    const toComp = sel.filter(v => COMPRESSIBLE.includes(v.s));
+    const toDel = sel.filter(v => v.s === "done");
+    const running = sel.filter(v => v.s === "progress").length;
+    const total = toComp.reduce((s, v) => s + v.size, 0);
+    $("selCount").textContent = sel.length;
+    $("selSize").textContent = `gain estimé ~${fmt(total / 2)} GB`;
+    $("nCompress").textContent = `(${toComp.length})`;
+    $("nDelete").textContent = `(${toDel.length})`;
+    $("batchCompress").disabled = toComp.length === 0;
+    $("batchDelete").disabled = toDel.length === 0;
+    bar.hidden = sel.length === 0;
+    const vis = rows.map(r => r.v), nvis = vis.filter(v => v.sel).length;
+    selAll.checked = vis.length > 0 && nvis === vis.length;
+    selAll.indeterminate = nvis > 0 && nvis < vis.length;
+    document.documentElement.style.setProperty("--stick-h", document.querySelector(".sticky-wrap").offsetHeight + "px");
+  }
+  list.addEventListener("change", e => { if (e.target.matches("input[type=checkbox]")) { videos[e.target.dataset.i].sel = e.target.checked; render(); } });
+  list.addEventListener("click", e => {
+    const b = e.target.closest("button[data-act]"); if (!b) return;
+    const v = videos[b.dataset.i];
+    ({
+      compress: () => { v.s = "progress"; v.pct = 8; },
+      stop: () => { v.s = "todo"; },
+      del: () => openDelete([b.dataset.i]),
+      play: () => toast("▶ Ouverture de l'original dans le lecteur vidéo (maquette)"),
+      playc: () => toast("🎬 Ouverture du fichier compressé (maquette)"),
+      dir: () => toast("📂 Ouverture du dossier dans l'explorateur (maquette)"),
+    })[b.dataset.act]();
+    render();
+  });
+  selAll.addEventListener("change", () => { visible().forEach(({ v }) => v.sel = selAll.checked); render(); });
+  $("deselAll").addEventListener("click", () => { videos.forEach(v => v.sel = false); render(); });
+  $("selTodo").addEventListener("click", () => { videos.forEach(v => v.sel = v.s === "todo"); render(); });
+  ["q", "st", "sort"].forEach(id => $(id).addEventListener("input", render));
+  $("batchCompress").addEventListener("click", () => { videos.filter(v => v.sel && COMPRESSIBLE.includes(v.s)).forEach(v => { v.s = "progress"; v.pct = 5; }); render(); });
+  // Confirmation : liste des fichiers à envoyer à la corbeille (bouton de lot et bouton de ligne)
+  const delDlg = $("delDlg");
+  let pendingDel = [];
+  function openDelete(indices, skipped = 0) {
+    pendingDel = indices.map(Number);
+    $("delList").innerHTML = pendingDel.map(i => { const v = videos[i]; return `<li><div><div class="nm">${v.n}</div><div class="sub">C:\\eli\\${v.p}\\${v.n}</div></div><span class="sz">${fmt(v.size)} GB</span></li>`; }).join("");
+    const total = pendingDel.reduce((s, i) => s + videos[i].size, 0);
+    $("delSummary").textContent = `${pendingDel.length} fichier(s) · ${fmt(total)} GB libérés`;
+    $("delSkip").hidden = !skipped;
+    $("delSkip").textContent = `ℹ️ ${skipped} vidéo(s) sélectionnée(s) ignorée(s) : pas encore de version compressée.`;
+    $("delConfirm").innerHTML = `<span aria-hidden="true">♻️</span> Envoyer à la corbeille (${pendingDel.length})`;
+    delDlg.showModal();
+    $("delCancel").focus();
+  }
+  $("batchDelete").addEventListener("click", () => {
+    const sel = videos.map((v, i) => ({ v, i })).filter(({ v }) => v.sel);
+    const ok = sel.filter(({ v }) => v.s === "done");
+    if (ok.length) openDelete(ok.map(({ i }) => i), sel.length - ok.length);
+  });
+  $("delCancel").addEventListener("click", () => delDlg.close());
+  $("delForm").addEventListener("submit", e => {
+    e.preventDefault();
+    pendingDel.forEach(i => { videos[i].s = "deleted"; videos[i].sel = false; });
+    delDlg.close(); render();
+    toast(`♻️ ${pendingDel.length} original(aux) envoyé(s) à la corbeille`);
+  });
+  window.addEventListener("resize", () => refresh());
+  render();
+
+  // ---------- Profils de compression ----------
+  const RES = { 480: "480 px", 1280: "1280 px (≈720p)", 1920: "1920 px (≈1080p)", 0: "Origine" };
+  const PRESET = { fast: "Rapide", medium: "Moyenne", slow: "Lente" };
+  const P = (id, name, codec, res, crf, preset, audio = "auto", enc = "auto", extra = "") => ({ id, name, codec, res, crf, preset, audio, enc, extra });
+  // Profils créés au premier lancement à partir des anciens réglages ; tous modifiables et supprimables
+  const profiles = [
+    P("p1", "Rapide", "h264", 480, 28, "fast"),
+    P("p2", "Équilibré", "h264", 1280, 23, "fast"),
+    P("p3", "Lent", "h264", 0, 20, "medium"),
+    P("p4", "Équilibré HEVC", "hevc", 1280, 25, "fast"),
+    P("p5", "Archive HEVC 1080p", "hevc", 1920, 22, "medium"),
+  ];
+  let defaultId = "p2", editingId = null, selectedProfile = "p2";
+  const codecLbl = c => c === "hevc" ? "H.265 / HEVC" : "H.264";
+  const NVENC_PRESET = { fast: "p4", medium: "p5", slow: "p6" };
+
+  function ffmpegCmd(p) {
+    const h = p.codec === "h264", gpu = p.enc === "auto";
+    const vf = (p.res ? `scale='min(${p.res},iw)':-2,` : "") + "format=yuv420p";
+    const venc = gpu
+      ? `-c:v ${h ? "h264" : "hevc"}_nvenc -preset ${NVENC_PRESET[p.preset]} -tune hq -rc vbr -cq ${p.crf + 3} -b:v 0 -multipass qres`
+      : `-c:v ${h ? "libx264" : "libx265"} -preset ${p.preset} -crf ${p.crf} -threads 0`;
+    const audio = p.audio === "auto" ? "-c:a copy   (sinon : -ac 2 -c:a aac -b:a 128k)" : `-ac 2 -c:a aac -b:a ${p.audio === "aac192" ? "192k" : "128k"}`;
+    return `ffmpeg ${gpu ? "-hwaccel auto " : ""}-i entrée.mp4 -vf "${vf}" ${venc}${h ? "" : " -tag:v hvc1"} ${audio} -map_metadata 0 -pix_fmt yuv420p -movflags +faststart${p.extra ? " " + p.extra : ""} entrée_compressed.mp4`;
+  }
+
+  const profBody = $("profBody"), profSel = $("profile");
+  function renderProfiles() {
+    profBody.innerHTML = profiles.map(p => `
+      <tr>
+        <td><input type="radio" name="defprof" value="${p.id}" ${p.id === defaultId ? "checked" : ""} aria-label="Profil par défaut : ${p.name}"></td>
+        <th scope="row" style="font-weight:600">${p.name}${p.id === defaultId ? '<span class="tag def">Par défaut</span>' : ""}</th>
+        <td>${p.codec === "hevc" ? "H.265" : "H.264"}</td><td>${p.res ? p.res + " px" : "Origine"}</td><td>CRF ${p.crf}</td><td>${PRESET[p.preset]}</td>
+        <td class="act">
+          <button type="button" class="btn btn-sm btn-outline" data-pact="edit" data-id="${p.id}" aria-label="Modifier le profil ${p.name}">Modifier</button>
+          <button type="button" class="btn btn-sm btn-outline" data-pact="dup" data-id="${p.id}" aria-label="Dupliquer le profil ${p.name}">Dupliquer</button>
+          <button type="button" class="btn btn-sm btn-danger-outline" data-pact="del" data-id="${p.id}" ${p.id === defaultId || profiles.length === 1 ? 'disabled title="Profil par défaut : choisissez-en un autre d\'abord"' : ""} aria-label="Supprimer le profil ${p.name}">Supprimer</button>
+        </td>
+      </tr>`).join("");
+    if (!profiles.some(p => p.id === selectedProfile)) selectedProfile = defaultId;
+    profSel.innerHTML = profiles.map(p => `<option value="${p.id}" ${p.id === selectedProfile ? "selected" : ""}>${p.name} · ${codecLbl(p.codec)}</option>`).join("");
+  }
+  profSel.addEventListener("change", () => selectedProfile = profSel.value);
+  $("manageProfiles").addEventListener("click", () => { document.querySelector('[data-screen="settings"]').click(); $("profilesCard").scrollIntoView(); });
+  profBody.addEventListener("change", e => { if (e.target.name === "defprof") { defaultId = e.target.value; selectedProfile = defaultId; renderProfiles(); toast("✅ Profil par défaut : " + profiles.find(p => p.id === defaultId).name); } });
+
+  const dlg = $("profDlg"), fld = id => $(id);
+  const formProfile = () => ({ id: editingId, name: fld("pName").value.trim(), codec: document.querySelector('input[name="pCodec"]:checked').value, res: +fld("pRes").value, crf: +fld("pCrf").value, preset: fld("pPreset").value, audio: fld("pAudio").value, enc: fld("pEnc").value, extra: fld("pExtra").value.trim() });
+  const updatePreview = () => { $("pCrfOut").textContent = fld("pCrf").value; $("pCmd").textContent = ffmpegCmd(formProfile()); };
+  function openDialog(p, title) {
+    $("profDlgTitle").textContent = title;
+    fld("pName").value = p.name; document.querySelector(`input[name="pCodec"][value="${p.codec}"]`).checked = true;
+    fld("pRes").value = p.res; fld("pCrf").value = p.crf; fld("pPreset").value = p.preset; fld("pAudio").value = p.audio; fld("pEnc").value = p.enc; fld("pExtra").value = p.extra;
+    $("pNameErr").hidden = true; updatePreview(); dlg.showModal(); fld("pName").focus();
+  }
+  $("newProfile").addEventListener("click", () => { editingId = null; openDialog(P(null, "", "h264", 1280, 23, "fast"), "Nouveau profil"); });
+  profBody.addEventListener("click", e => {
+    const b = e.target.closest("button[data-pact]"); if (!b) return;
+    const p = profiles.find(x => x.id === b.dataset.id);
+    if (b.dataset.pact === "edit") { editingId = p.id; openDialog(p, "Modifier le profil"); }
+    if (b.dataset.pact === "dup") { editingId = null; openDialog({ ...p, name: p.name + " (copie)" }, "Dupliquer le profil"); }
+    if (b.dataset.pact === "del" && confirm(`Supprimer le profil « ${p.name} » ?`)) { profiles.splice(profiles.indexOf(p), 1); renderProfiles(); toast("🗑️ Profil supprimé"); }
+  });
+  $("profForm").addEventListener("input", updatePreview);
+  $("pCancel").addEventListener("click", () => dlg.close());
+  $("profForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const p = formProfile(), err = $("pNameErr");
+    if (!p.name) { err.textContent = "Le nom du profil est obligatoire."; err.hidden = false; fld("pName").focus(); return; }
+    if (profiles.some(x => x.id !== editingId && x.name.toLowerCase() === p.name.toLowerCase())) { err.textContent = "Un profil porte déjà ce nom."; err.hidden = false; fld("pName").focus(); return; }
+    if (editingId) Object.assign(profiles.find(x => x.id === editingId), p);
+    else { p.id = "p" + Date.now(); profiles.push(p); }
+    dlg.close(); renderProfiles(); toast("✅ Profil enregistré");
+  });
+  renderProfiles();
+
+  // Navigation
+  document.querySelectorAll(".nav-btn").forEach(btn => btn.addEventListener("click", () => {
+    document.querySelectorAll(".nav-btn").forEach(b => b.removeAttribute("aria-current"));
+    btn.setAttribute("aria-current", "page");
+    document.querySelectorAll(".screen").forEach(s => s.hidden = true);
+    document.getElementById("screen-" + btn.dataset.screen).hidden = false;
+    document.getElementById("main").scrollTop = 0;
+  }));
+
+  // Mises à jour : bascule d'état
+  let hasUpdate = false;
+  document.getElementById("toggleUpdateState").addEventListener("click", () => {
+    hasUpdate = !hasUpdate;
+    document.getElementById("upd-ok").hidden = hasUpdate;
+    document.getElementById("upd-new").hidden = !hasUpdate;
+    document.getElementById("installBtn").hidden = !hasUpdate;
+    document.getElementById("updateDot").hidden = !hasUpdate;
+    document.getElementById("lastVer").textContent = hasUpdate ? "v2.1.0" : "v2.0.0";
+    document.getElementById("lastDate").textContent = hasUpdate ? "05/12/2026" : "28/11/2026";
+  });
+
+  // Logs repliables
+  document.getElementById("logToggle").addEventListener("click", e => {
+    const logs = document.getElementById("logs");
+    const collapsed = logs.classList.toggle("collapsed");
+    e.currentTarget.setAttribute("aria-expanded", String(!collapsed));
+    e.currentTarget.textContent = collapsed ? "▶" : "◀";
+    e.currentTarget.setAttribute("aria-label", collapsed ? "Afficher le panneau de logs" : "Réduire le panneau de logs");
+  });
+
+  // Liens directs pour la revue : index.html#settings, #updates, #profile-new …
+  const hash = location.hash.slice(1);
+  if (hash === "profile-new") { document.querySelector('[data-screen="settings"]').click(); $("newProfile").click(); }
+  else if (hash === "delete") { videos[11].sel = true; render(); $("batchDelete").click(); }
+  else if (hash) document.querySelector(`[data-screen="${hash}"]`)?.click();
+</script>
+</body>
+</html>

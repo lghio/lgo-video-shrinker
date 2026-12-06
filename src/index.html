@@ -1,487 +1,516 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>VideoShrinker</title>
 </head>
 <body>
-<div class="app-layout">
-    <!-- Colonne principale -->
-    <div class="main-content">
-        <!-- Bannière de mise à jour automatique (masquée par défaut) -->
-        <div id="updateBanner" class="update-banner d-none" role="alert">
-            <div class="update-banner-content">
-                <div class="update-banner-info">
-                    <span class="update-banner-icon">🔔</span>
-                    <div>
-                        <strong>Nouvelle version disponible : <span id="updateVersionText">v1.0.0</span></strong>
-                        <div id="updateNotesText" class="update-banner-notes small"></div>
-                    </div>
-                </div>
-                <div id="updateProgressContainer" class="update-progress-container d-none">
-                    <div class="progress update-progress">
-                        <div id="updateProgressBar" class="progress-bar progress-bar-striped progress-bar-animated bg-info"
-                             role="progressbar" style="width: 0%">0%</div>
-                    </div>
-                    <small id="updateStatusText" class="text-white-50">Téléchargement en cours...</small>
-                </div>
-                <div class="update-banner-actions">
-                    <button type="button" id="updateInstallBtn" class="btn btn-sm btn-warning fw-bold">
-                        🚀 Mettre à jour et redémarrer
-                    </button>
-                    <button type="button" id="updateDismissBtn" class="btn btn-sm btn-outline-light">
-                        Plus tard
-                    </button>
-                </div>
-            </div>
+<a class="skip" href="#main" data-i18n="skip">Skip to main content</a>
+
+<div class="app">
+    <!-- ===================== MENU GAUCHE ===================== -->
+    <nav class="sidebar" aria-label="Main navigation" data-i18n-attr="aria-label:nav.main">
+        <div class="brand">
+            <span class="logo" aria-hidden="true">🎬</span>
+            <div><strong>Video Shrinker</strong><small id="sbVersion">v…</small></div>
         </div>
 
-        <div class="container-fluid py-3 px-4">
-        <!-- Barre de menu supérieure -->
-        <nav class="top-menu-bar d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-            <div class="d-flex align-items-center gap-2">
-                <div class="dropdown">
-                    <button class="btn btn-sm top-menu-btn dropdown-toggle" type="button" id="topMenuDropdownBtn" data-bs-toggle="dropdown" aria-expanded="false">
-                        ☰ Menu
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-dark shadow-lg" aria-labelledby="topMenuDropdownBtn">
-                        <li>
-                            <button class="dropdown-item d-flex align-items-center gap-2" type="button" id="dropdownAboutBtn">
-                                <span>ℹ️</span> <span>À propos (About)</span>
-                            </button>
-                        </li>
-                        <li>
-                            <button class="dropdown-item d-flex align-items-center gap-2" type="button" id="dropdownChangelogBtn">
-                                <span>📋</span> <span>Journal des modifications (Changelog)</span>
-                            </button>
-                        </li>
-                        <li><hr class="dropdown-divider"></li>
-                        <li>
-                            <button class="dropdown-item d-flex align-items-center gap-2" type="button" id="dropdownProbeGpuBtn">
-                                <span>🟢</span> <span>Détecter GPU RTX / Encodeur</span>
-                            </button>
-                        </li>
-                        <li>
-                            <button class="dropdown-item d-flex align-items-center gap-2" type="button" id="dropdownCheckUpdateBtn">
-                                <span>🔄</span> <span>Vérifier les mises à jour</span>
-                            </button>
-                        </li>
-                    </ul>
-                </div>
-                <button type="button" id="menuAboutBtn" class="btn btn-sm top-menu-btn" title="À propos de LGO Video Shrinker & Statut GPU RTX">
-                    ℹ️ À propos
-                </button>
-                <button type="button" id="menuChangelogBtn" class="btn btn-sm top-menu-btn" title="Consulter l'historique des versions (Changelog)">
-                    📋 Changelog
-                </button>
-                <button type="button" id="menuProbeGpuBtn" class="btn btn-sm top-menu-btn" title="Relancer la détection de la carte graphique NVIDIA RTX et de l'encodeur matériel">
-                    🟢 Détecter GPU RTX
-                </button>
-            </div>
-            <div class="d-flex align-items-center gap-2">
-                <button type="button" id="checkUpdateBtn" class="btn btn-sm btn-outline-light header-update-btn" title="Vérifier si une nouvelle version est disponible">
-                    🔄 Vérifier les mises à jour
-                </button>
-            </div>
-        </nav>
+        <button type="button" class="nav-btn" data-screen="compress" aria-current="page"><span aria-hidden="true">🗜️</span> <span data-i18n="nav.compress">Compress my videos</span></button>
+        <button type="button" class="nav-btn" data-screen="cut"><span aria-hidden="true">✂️</span> <span data-i18n="nav.cut">Cut a video</span> <span class="badge-new" data-i18n="nav.new">New</span></button>
+        <button type="button" class="nav-btn" data-screen="settings"><span aria-hidden="true">⚙️</span> <span data-i18n="nav.settings">Settings</span></button>
+        <button type="button" class="nav-btn" data-screen="updates"><span aria-hidden="true">🔄</span> <span data-i18n="nav.updates">Check for updates</span> <span class="badge-dot" id="updateDot" hidden><span aria-hidden="true">1</span><span class="sr-only" data-i18n="nav.updateAvailable">(one update available)</span></span></button>
 
-        <header class="text-center mb-4">
-            <h1 class="display-5">🎬 Video Shrinker</h1>
-            <p class="lead mb-2">Compressez vos vidéos volumineuses (MP4, MOV, MKV, AVI, WebM)</p>
-            <div class="header-meta d-flex justify-content-center align-items-center gap-2 flex-wrap">
-                <span id="appVersionBadge" class="badge header-badge" role="button" title="Voir les détails de la version">v1.0.0</span>
-                <span id="hwEncoderBadge" class="badge header-badge" role="button" title="Cliquer pour voir les détails GPU / Accélération matérielle">⚡ Encodeur : détection...</span>
+        <div class="nav-spacer"></div>
+        <hr class="nav-sep">
+        <button type="button" class="nav-btn" data-screen="changelog"><span aria-hidden="true">📋</span> <span data-i18n="nav.changelog">Changelog</span></button>
+        <button type="button" class="nav-btn" data-screen="about"><span aria-hidden="true">ℹ️</span> <span data-i18n="nav.about">About</span></button>
+
+        <div class="gpu-chip" id="sbGpuChip"><strong id="sbGpuTitle"><span aria-hidden="true">⏳</span> Detecting GPU…</strong><span id="sbGpuSub"></span></div>
+        <div class="gpu-chip" id="sbLifetimeChip"><strong><span aria-hidden="true">🏆</span> <span id="sbLifetimeGb">0.00 GB</span> <span data-i18n="life.saved">saved</span></strong><span id="sbLifetimeSub">Total on this PC (0 videos)</span></div>
+    </nav>
+
+    <!-- ===================== ZONE CENTRALE ===================== -->
+    <main class="main" id="main" tabindex="-1">
+
+        <!-- ===== Écran 1 : Compresser mes vidéos ===== -->
+        <section class="screen" id="screen-compress" aria-labelledby="h-compress">
+            <div class="sticky-wrap" id="stickyWrap">
+                <!-- Zone sticky 1 : où chercher + critères -->
+                <section class="zone" id="directoryDropZone" aria-label="Video search" data-i18n-attr="aria-label:scan.zone">
+                    <h1 id="h-compress" class="sr-only" data-i18n="nav.compress">Compress my videos</h1>
+                    <div class="crow">
+                        <div class="inline-field grow">
+                            <label for="scanDirectory" data-i18n="scan.directory">Folder</label>
+                            <input type="text" id="scanDirectory" list="recentDirectoriesList" autocomplete="off" spellcheck="false"
+                                   placeholder="Path of the folder to scan"
+                                   title="Type a path or drag and drop a folder into the window"
+                                   data-i18n-attr="placeholder:scan.directoryPlaceholder;title:scan.directoryTitle">
+                            <datalist id="recentDirectoriesList"></datalist>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline" id="browseDirectoryBtn"><span aria-hidden="true">📁</span> <span id="browseText">Browse…</span></button>
+                        <div class="inline-field">
+                            <label for="recentSelect" class="sr-only" data-i18n="scan.recentLabel">Recent folders</label>
+                            <select id="recentSelect" style="width:120px"><option value="">🕘 Recent…</option></select>
+                        </div>
+                        <span class="scan-slot">
+                            <button type="button" class="btn btn-primary" id="scanBtn"><span aria-hidden="true">🔍</span> <span id="scanText">Scan videos</span></button>
+                            <button type="button" class="btn btn-danger-outline" id="cancelScanBtn" hidden><span aria-hidden="true">⏹️</span> <span data-i18n="scan.stop">Stop scan</span></button>
+                        </span>
+                    </div>
+                    <div class="crow">
+                        <div class="inline-field">
+                            <label for="minSize" data-i18n="scan.minSize">Min. size</label>
+                            <select id="minSize"></select>
+                        </div>
+                        <div class="inline-field" role="group" aria-labelledby="fmtLbl">
+                            <span id="fmtLbl" class="lbl" data-i18n="scan.types">Types</span>
+                            <div class="chips" id="fmtChips"></div>
+                        </div>
+                        <span class="dirty" id="dirtyHint" role="status"><span aria-hidden="true">⚠️</span> <span data-i18n="scan.dirty">Criteria changed: run the scan again</span></span>
+                        <div class="scan-progress" id="scanProgressContainer" hidden>
+                            <span class="txt" id="scanProgressText">Analyzing: 0 / 0 videos…</span>
+                            <div class="bar" id="scanProgressBarWrap" role="progressbar" aria-label="Scan progress" data-i18n-attr="aria-label:scan.progressLabel" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"><div id="scanProgressBar"></div></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Zone sticky 2 : résultats du filtre -->
+                <section class="zone stats" aria-label="Scan result" data-i18n-attr="aria-label:stats.label" role="status" id="statsZone">
+                    <span class="none" id="statsNone" data-i18n="stats.none">No scan yet: choose a folder then run the scan.</span>
+                    <div class="stat" id="statCountWrap" hidden><span class="ic" aria-hidden="true">🎞️</span><span class="v" id="videoCount">0</span><span class="l" id="videoCountLabel">videos found</span></div>
+                    <div class="stat size" id="statSizeWrap" hidden><span class="ic" aria-hidden="true">💾</span><span class="v" id="totalSize">0 GB</span><span class="l" data-i18n="stats.totalSize">total size</span></div>
+                    <div class="stat save" id="statSaveWrap" hidden><span class="ic" aria-hidden="true">📉</span><span class="v" id="potentialSaving">~0 GB</span><span class="l" id="potentialSavingLabel">potential saving (≈ 50%)</span></div>
+                </section>
             </div>
+
+            <!-- Récapitulatif de fin de lot -->
+            <div class="alert ok batch-summary" id="batchSummaryBanner" role="status" hidden>
+                <p id="batchSummaryText"></p>
+                <button type="button" class="btn btn-sm btn-outline" id="batchSummaryClose" aria-label="Close the batch summary" data-i18n="common.close" data-i18n-attr="aria-label:batch.closeSummary">Close</button>
+            </div>
+
+            <!-- Barre de liste : sélection rapide + recherche + filtre + tri -->
+            <div class="list-head" role="group" aria-label="List selection and filters" data-i18n-attr="aria-label:list.group">
+                <label class="selall"><input type="checkbox" id="selAll"> <span data-i18n="list.selectAll">Select all</span></label>
+                <button type="button" class="btn btn-sm btn-outline" id="deselAll" data-i18n="list.deselectAll">Deselect all</button>
+                <button type="button" class="btn btn-sm btn-outline" id="selTodo" title="Only select videos with the “To compress” status" aria-label="Only select videos to compress" data-i18n-attr="title:list.selTodoTitle;aria-label:list.selTodoAria"><span aria-hidden="true">☑</span> <span data-i18n="vt.todo">To compress</span></button>
+                <label for="searchInput" class="sr-only" data-i18n="list.searchLabel">Search by name or subfolder</label>
+                <input type="text" id="searchInput" placeholder="🔍 Search…" autocomplete="off" data-i18n-attr="placeholder:list.search">
+                <label for="statusFilter" class="sr-only" data-i18n="list.filterLabel">Filter by status</label>
+                <select id="statusFilter">
+                    <option value="all" data-i18n="list.filter.all">All statuses</option>
+                    <option value="todo" data-i18n="vt.todo">To compress</option>
+                    <option value="progress" data-i18n="list.filter.progress">In progress</option>
+                    <option value="done" data-i18n="list.filter.done">Compressed</option>
+                    <option value="warn" data-i18n="list.filter.warn">Already optimized</option>
+                    <option value="cloud" data-i18n="vt.cloud">OneDrive online</option>
+                    <option value="skipped" data-i18n="vt.skipped">No gain</option>
+                    <option value="error" data-i18n="list.filter.error">Failed</option>
+                    <option value="deleted" data-i18n="list.filter.deleted">Original deleted</option>
+                </select>
+                <label for="sortSelect" class="sr-only" data-i18n="list.sortLabel">Sort by</label>
+                <select id="sortSelect">
+                    <option value="size" data-i18n="list.sort.size">↓ Size</option>
+                    <option value="name" data-i18n="list.sort.name">A→Z Name</option>
+                    <option value="dur" data-i18n="list.sort.dur">↓ Duration</option>
+                </select>
+                <span class="sr-only" id="countLbl" aria-live="polite"></span>
+            </div>
+
+            <div class="table-wrap" id="tableWrap" tabindex="-1">
+                <table class="vt" id="videoTable">
+                    <caption class="sr-only" data-i18n="list.caption">List of videos found, one row per file</caption>
+                    <thead><tr>
+                        <th scope="col"><span class="sr-only" data-i18n="list.col.select">Selection</span></th>
+                        <th scope="col"><span data-i18n="list.col.file">File</span> <span id="countTh" style="font-weight:400;color:var(--muted)"></span></th>
+                        <th scope="col" style="text-align:right" data-i18n="list.col.size">Size</th>
+                        <th scope="col" data-i18n="list.col.status">Status</th>
+                        <th scope="col" style="text-align:right" data-i18n="list.col.actions">Actions</th>
+                    </tr></thead>
+                    <tbody id="videoList"></tbody>
+                </table>
+            </div>
+
+            <!-- Barre d'actions : visible dès qu'au moins 1 vidéo est cochée (ou pendant un lot) -->
+            <div class="action-bar" id="actionBar" role="region" aria-label="Actions on the selection" data-i18n-attr="aria-label:bar.label" hidden>
+                <div class="batch-run" id="batchProgress" hidden>
+                    <div class="info">
+                        <span class="cur" id="currentVideoText">Processing…</span>
+                        <span class="eta" id="batchEtaText"></span>
+                        <span id="progressText">0 / 0</span>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-danger-outline" id="batchStopBtn"><span aria-hidden="true">⏹️</span> <span data-i18n="bar.stopBatch">Stop batch</span></button>
+                    <div class="bar" id="batchProgressBarWrap" role="progressbar" aria-label="Batch progress" data-i18n-attr="aria-label:bar.progressLabel" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"><div id="batchProgressBar"></div></div>
+                </div>
+                <div class="summary" aria-live="polite"><span id="selCount">0</span> <span data-i18n="bar.selected">selected</span><small id="selSize"></small></div>
+                <div class="inline-field">
+                    <label class="lbl" for="profileSelect" data-i18n="bar.profile">Profile</label>
+                    <select id="profileSelect"></select>
+                    <button type="button" class="btn btn-sm btn-icon" id="manageProfilesBtn" title="Manage compression profiles" aria-label="Manage compression profiles" data-i18n-attr="title:bar.manageProfiles;aria-label:bar.manageProfiles"><span aria-hidden="true">⚙️</span></button>
+                </div>
+                <div class="spacer"></div>
+                <button type="button" class="btn btn-success" id="batchCompressBtn"><span aria-hidden="true">🗜️</span> <span id="batchText">Compress selection</span> <span id="nCompress"></span></button>
+                <div class="danger-zone">
+                    <button type="button" class="btn btn-danger-outline" id="batchDeleteOriginalsBtn"><span aria-hidden="true">♻️</span> <span data-i18n="bar.deleteOriginals">Delete originals</span> <span id="nDelete"></span></button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== Écran : Couper une vidéo (copie directe, sans ré-encodage) ===== -->
+        <section class="screen page-pad" id="screen-cut" aria-labelledby="h-cut" hidden>
+            <h1 id="h-cut" tabindex="-1" data-i18n="nav.cut">Cut a video</h1>
+            <p class="lead" data-i18n-html="cut.lead">Remove the start or the end of a video <strong>without re-encoding</strong>: fast, no quality loss. The original is never modified.</p>
+
+            <div class="cut-empty" id="cutEmpty">
+                <div class="cut-empty-icon" aria-hidden="true">📂</div>
+                <h2 data-i18n="cut.emptyTitle">Choose a video to cut</h2>
+                <p data-i18n="cut.emptyHint">Drag and drop it into the window or use the button below. Formats: .mp4, .mov, .mkv, .avi, .webm</p>
+                <button type="button" class="btn btn-primary btn-lg" id="cutOpenBtn"><span aria-hidden="true">📂</span> <span data-i18n="cut.open">Open a video…</span></button>
+            </div>
+
+            <div id="cutWork" hidden>
+                <div class="card">
+                    <h2 class="card-title" data-i18n="cut.source">Source video</h2>
+                    <div class="crow">
+                        <div class="field grow">
+                            <label for="cutSrc" data-i18n="cut.file">File</label>
+                            <input type="text" id="cutSrc" readonly>
+                        </div>
+                        <button type="button" class="btn btn-outline" id="cutChangeBtn"><span aria-hidden="true">📂</span> <span data-i18n="cut.change">Change…</span></button>
+                    </div>
+                    <p class="inline-note" id="cutMeta"></p>
+                </div>
+
+                <div class="card">
+                    <h2 class="card-title" data-i18n="cut.preview">Preview and selection</h2>
+                    <div class="cut-player">
+                        <video id="cutVideo" preload="metadata" tabindex="-1"></video>
+                        <p class="cut-player-fallback" id="cutNoPreview" hidden data-i18n="cut.noPreview">Preview unavailable for this format: use the time fields to set the cut points.</p>
+                        <span class="cut-timecode" id="cutTc">0:00:00.000</span>
+                        <span class="cut-badge-removed" id="cutBadge" hidden data-i18n="cut.removedZone">Removed part</span>
+                    </div>
+
+                    <div class="cut-controls" role="group" aria-label="Playback" data-i18n-attr="aria-label:cut.playback">
+                        <button type="button" class="btn btn-sm btn-outline" id="cutBack10" aria-label="Back 10 seconds" data-i18n-attr="aria-label:cut.back10">⏪ 10 s</button>
+                        <button type="button" class="btn btn-sm btn-outline" id="cutPrevFrame" aria-label="Previous frame" data-i18n-attr="aria-label:cut.prevFrame">◀ <span data-i18n="cut.frame">1 frame</span></button>
+                        <button type="button" class="btn btn-sm btn-primary" id="cutPlay"><span aria-hidden="true">▶</span> <span id="cutPlayText" data-i18n="cut.play">Play</span></button>
+                        <button type="button" class="btn btn-sm btn-outline" id="cutNextFrame" aria-label="Next frame" data-i18n-attr="aria-label:cut.nextFrame"><span data-i18n="cut.frame">1 frame</span> ▶</button>
+                        <button type="button" class="btn btn-sm btn-outline" id="cutFwd10" aria-label="Forward 10 seconds" data-i18n-attr="aria-label:cut.fwd10">10 s ⏩</button>
+                        <span class="cut-sep" aria-hidden="true"></span>
+                        <button type="button" class="btn btn-sm btn-outline" id="cutSetStart" title="Shortcut: I" data-i18n-attr="title:cut.shortcutI">[ <span data-i18n="cut.startHere">Start here</span> <kbd>I</kbd></button>
+                        <button type="button" class="btn btn-sm btn-outline" id="cutSetEnd" title="Shortcut: O" data-i18n-attr="title:cut.shortcutO"><span data-i18n="cut.endHere">End here</span> <kbd>O</kbd> ]</button>
+                        <span class="cut-spacer"></span>
+                        <button type="button" class="btn btn-sm btn-outline" id="cutPreviewBtn" title="Plays the last 5 seconds before the end point" data-i18n-attr="title:cut.previewCutHint"><span aria-hidden="true">👁️</span> <span data-i18n="cut.previewCut">Preview the cut</span></button>
+                    </div>
+
+                    <div class="cut-timeline">
+                        <div class="cut-track" id="cutTrack" tabindex="0" role="slider" aria-label="Playhead" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" data-i18n-attr="aria-label:cut.playhead">
+                            <div class="cut-seg-removed" id="cutL"></div>
+                            <div class="cut-seg-kept" id="cutKeep"></div>
+                            <div class="cut-seg-removed" id="cutR"></div>
+                            <div class="cut-ticks" aria-hidden="true"></div>
+                            <div class="cut-handle is-start" id="cutHStart" role="slider" tabindex="0" aria-label="Start point" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" data-i18n-attr="aria-label:cut.startPoint"><span class="cut-handle-lbl" id="cutLblStart" aria-hidden="true">0:00:00</span>[</div>
+                            <div class="cut-handle is-end" id="cutHEnd" role="slider" tabindex="0" aria-label="End point" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" data-i18n-attr="aria-label:cut.endPoint"><span class="cut-handle-lbl" id="cutLblEnd" aria-hidden="true">0:00:00</span>]</div>
+                            <div class="cut-playhead" id="cutHead" aria-hidden="true"></div>
+                        </div>
+                        <div class="cut-axis" id="cutAxis" aria-hidden="true"></div>
+                        <div class="cut-legend">
+                            <span><i class="cut-key kept"></i><span data-i18n="cut.legendKept">Kept part</span></span>
+                            <span><i class="cut-key removed"></i><span data-i18n="cut.legendRemoved">Removed part</span></span>
+                            <span data-i18n="cut.keyboard">Keyboard: ← → = ±1 s · Shift = ±10 s · Ctrl = ±1 frame</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2 class="card-title" data-i18n="cut.points">Cut points</h2>
+                    <div class="cut-bounds">
+                        <div class="cut-bound is-start">
+                            <h3 data-i18n="cut.start">Start</h3>
+                            <label class="sr-only" for="cutInStart" data-i18n="cut.startTime">Start time</label>
+                            <input type="text" id="cutInStart" class="mono" inputmode="decimal" autocomplete="off" spellcheck="false">
+                            <div class="cut-bound-acts">
+                                <button type="button" class="btn btn-sm btn-outline" id="cutStartZero" data-i18n="cut.toVideoStart">At the start of the video</button>
+                                <button type="button" class="btn btn-sm btn-outline" id="cutGoStart" data-i18n="cut.goTo">Go to the point</button>
+                            </div>
+                        </div>
+                        <div class="cut-bound is-end">
+                            <h3 data-i18n="cut.end">End</h3>
+                            <label class="sr-only" for="cutInEnd" data-i18n="cut.endTime">End time</label>
+                            <input type="text" id="cutInEnd" class="mono" inputmode="decimal" autocomplete="off" spellcheck="false">
+                            <div class="cut-bound-acts">
+                                <button type="button" class="btn btn-sm btn-outline" id="cutEndHead" data-i18n="cut.cutAfterCursor">Cut everything after the cursor</button>
+                                <button type="button" class="btn btn-sm btn-outline" id="cutGoEnd" data-i18n="cut.goTo">Go to the point</button>
+                            </div>
+                        </div>
+                        <div class="cut-bound is-sum" aria-live="polite">
+                            <h3 data-i18n="cut.result">Result</h3>
+                            <div class="cut-sum-value" id="cutSumDur">0:00:00</div>
+                            <dl class="cut-sum">
+                                <dt data-i18n="cut.removed">Removed</dt><dd id="cutSumRemoved">0:00:00</dd>
+                                <dt data-i18n="cut.estSize">Estimated size</dt><dd id="cutSumSize">—</dd>
+                            </dl>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="cut-notice" role="note" id="cutNotice">
+                    <span aria-hidden="true">ℹ️</span>
+                    <div><strong data-i18n="cut.noteTitle">Cut without re-encoding:</strong> <span data-i18n="cut.noteText">the start is moved back to the previous keyframe (usually less than 2 s earlier).</span> <span id="cutRealStart" role="status"></span></div>
+                </div>
+
+                <div class="card">
+                    <h2 class="card-title" data-i18n="cut.output">Output file</h2>
+                    <div class="crow">
+                        <span data-i18n="cut.willCreate">Will be created:</span>
+                        <code class="cut-out" id="cutOutPath"></code>
+                        <button type="button" class="btn btn-sm btn-outline" id="cutOutDirBtn" data-i18n="cut.changeFolder">Change folder…</button>
+                    </div>
+
+                    <div id="cutIdle">
+                        <div class="card-actions">
+                            <button type="button" class="btn btn-success btn-lg" id="cutRun"><span aria-hidden="true">✂️</span> <span data-i18n="cut.run">Cut the video</span></button>
+                            <label class="cut-check"><input type="checkbox" id="cutTrash"> <span data-i18n="cut.trashOriginal">Send the original to the Recycle Bin after the cut</span></label>
+                        </div>
+                        <p class="inline-note" data-i18n-html="cut.noOverwrite">If <code>_cut</code> already exists, a number is added (<code>_cut (2)</code>): nothing is ever overwritten.</p>
+                    </div>
+
+                    <div id="cutBusy" hidden>
+                        <p class="cut-busy-title"><strong data-i18n="cut.busy">Cutting…</strong> <span class="inline-note" id="cutSpeed"></span></p>
+                        <div class="cut-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Cut progress" id="cutProgress" data-i18n-attr="aria-label:cut.progress"><div id="cutProgressBar">0%</div></div>
+                        <div class="card-actions"><button type="button" class="btn btn-outline" id="cutCancel" data-i18n="common.cancel">Cancel</button></div>
+                    </div>
+
+                    <div id="cutDone" hidden>
+                        <div class="cut-done" role="status">
+                            <span class="cut-done-icon" aria-hidden="true">✅</span>
+                            <div><strong id="cutDoneText"></strong><br><code id="cutDoneName"></code><p class="inline-note" id="cutDoneTrash" hidden></p></div>
+                        </div>
+                        <div class="card-actions">
+                            <button type="button" class="btn btn-primary" id="cutDonePlay"><span aria-hidden="true">▶</span> <span data-i18n="cut.openVideo">Open the video</span></button>
+                            <button type="button" class="btn btn-outline" id="cutDoneReveal"><span aria-hidden="true">📂</span> <span data-i18n="cut.reveal">Show in Explorer</span></button>
+                            <button type="button" class="btn btn-outline" id="cutDoneAgain"><span aria-hidden="true">✂️</span> <span data-i18n="cut.another">Cut another video</span></button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== Écran 2 : Paramètres ===== -->
+        <section class="screen page-pad" id="screen-settings" aria-labelledby="h-settings" hidden>
+            <h1 id="h-settings" tabindex="-1" data-i18n="nav.settings">Settings</h1>
+            <p class="lead" data-i18n="settings.lead">Application settings, saved automatically.</p>
+
+            <div class="card" aria-labelledby="h-language">
+                <h2 id="h-language" data-i18n="settings.language.title">Language</h2>
+                <div class="row">
+                    <div class="field"><label for="languageSelect" data-i18n="settings.language.label">Interface language</label>
+                        <select id="languageSelect"><option value="en">English</option><option value="fr">Français</option></select></div>
+                </div>
+            </div>
+
+            <div class="card" id="hardwareCard" aria-labelledby="h-hardware">
+                <h2 id="h-hardware" data-i18n="settings.hw.title">Hardware acceleration (GPU)</h2>
+                <dl class="kv">
+                    <dt data-i18n="settings.hw.gpu">Graphics card</dt><dd id="hwGpuName">Detecting…</dd>
+                    <dt data-i18n="settings.hw.rtx">RTX status</dt><dd id="hwRtxStatus"><span class="status st-warn">⏳ Analyzing…</span></dd>
+                    <dt data-i18n="settings.hw.encoders">Encoders</dt><dd id="hwEncoders">—</dd>
+                    <dt data-i18n="settings.hw.pipeline">Pipeline</dt><dd id="hwPipeline">—</dd>
+                </dl>
+                <p class="card-actions">
+                    <button type="button" class="btn btn-outline" id="reprobeGpuBtn"><span aria-hidden="true">🔎</span> <span id="reprobeText">Detect RTX GPU</span></button>
+                    <span class="inline-note" id="hwProbeResult" role="status"></span>
+                </p>
+            </div>
+
+            <div class="card" id="profilesCard" aria-labelledby="h-profiles">
+                <div class="prof-head">
+                    <div>
+                        <h2 id="h-profiles" tabindex="-1" style="margin:0" data-i18n="settings.prof.title">FFmpeg compression profiles</h2>
+                        <p class="lead" data-i18n="settings.prof.lead">The “default” profile is preselected in “Compress my videos”; the chosen profile applies to the whole selection (same profile for a batch). At least one profile must be kept.</p>
+                    </div>
+                    <button type="button" class="btn btn-primary" id="newProfileBtn"><span aria-hidden="true">＋</span> <span data-i18n="settings.prof.new">New profile</span></button>
+                </div>
+                <div class="table-scroll" role="region" aria-label="Compression profiles table (scroll horizontally if needed)" data-i18n-attr="aria-label:settings.prof.region" tabindex="0">
+                <table class="contrast prof-table">
+                    <caption class="sr-only" data-i18n="settings.prof.caption">List of compression profiles</caption>
+                    <thead><tr><th scope="col" data-i18n="settings.prof.col.default">Default</th><th scope="col" data-i18n="settings.prof.col.profile">Profile</th><th scope="col" data-i18n="settings.prof.col.codec">Codec</th><th scope="col" data-i18n="settings.prof.col.width">Width</th><th scope="col" data-i18n="settings.prof.col.quality">Quality</th><th scope="col" data-i18n="settings.prof.col.speed">Speed</th><th scope="col" style="text-align:right" data-i18n="list.col.actions">Actions</th></tr></thead>
+                    <tbody id="profilesBody"></tbody>
+                </table>
+                </div>
+            </div>
+
+            <div class="card" aria-labelledby="h-scan-defaults">
+                <h2 id="h-scan-defaults" data-i18n="settings.scan.title">Default scan</h2>
+                <div class="row">
+                    <div class="field"><label for="defaultMinSize" data-i18n="settings.scan.minSize">Default minimum size</label><select id="defaultMinSize"></select></div>
+                </div>
+                <h3 style="margin:16px 0 6px" data-i18n="settings.scan.formats">Supported video formats</h3>
+                <p class="lead" style="margin-bottom:8px" data-i18n-html="settings.scan.formatsLead">All are converted to <code>.mp4</code> (H.264 or H.265). Check the ones to search by default.</p>
+                <div class="table-scroll" role="region" aria-label="Supported video formats (scroll horizontally if needed)" data-i18n-attr="aria-label:settings.scan.region" tabindex="0">
+                <table class="contrast">
+                    <caption class="sr-only" data-i18n="settings.scan.formats">Supported video formats</caption>
+                    <thead><tr><th scope="col" data-i18n="settings.scan.col.search">Search</th><th scope="col" data-i18n="settings.scan.col.ext">Extension</th><th scope="col" data-i18n="settings.scan.col.format">Format</th><th scope="col" data-i18n="settings.scan.col.output">Output</th></tr></thead>
+                    <tbody id="formatsBody"></tbody>
+                </table>
+                </div>
+            </div>
+
+            <div class="card" aria-labelledby="h-after">
+                <h2 id="h-after" data-i18n="settings.after.title">After compression</h2>
+                <label class="check-line"><input type="checkbox" id="renameDefaultCheck"> <span data-i18n-html="settings.after.rename">Rename <code>_compressed.mp4</code> to the original name after sending to the Recycle Bin</span></label>
+                <p class="inline-note" style="margin:10px 0 0" id="settingsLifetime" role="status">Total savings: 0.00 GB (0 videos).</p>
+                <p class="card-actions"><button type="button" class="btn btn-danger-outline" id="resetLifetimeStatsBtn" data-i18n="settings.after.reset">Reset the total savings…</button></p>
+            </div>
+        </section>
+
+        <!-- ===== Écran 3 : Mises à jour ===== -->
+        <section class="screen page-pad" id="screen-updates" aria-labelledby="h-updates" hidden>
+            <h1 id="h-updates" tabindex="-1" data-i18n="upd.title">Updates</h1>
+            <p class="lead" id="updLastCheck">No check performed yet.</p>
+
+            <div id="updStatus" role="status"></div>
+
+            <div class="card">
+                <dl class="kv">
+                    <dt data-i18n="upd.installed">Installed version</dt><dd id="updInstalled">—</dd>
+                    <dt data-i18n="upd.latest">Latest version</dt><dd id="updLatest">—</dd>
+                    <dt data-i18n="upd.date">Release date</dt><dd id="updDate">—</dd>
+                    <dt data-i18n="upd.repo">GitHub repository</dt><dd><a href="https://github.com/lghio/lgo-video-shrinker" data-external>github.com/lghio/lgo-video-shrinker</a></dd>
+                    <dt data-i18n="upd.notes">Release notes</dt><dd><a href="https://github.com/lghio/lgo-video-shrinker/releases/latest" id="updNotesLink" data-external data-i18n="upd.notesLink">View on GitHub (new tab)</a></dd>
+                    <dt id="updNotesDt" hidden data-i18n="upd.whatsNew">What's new</dt><dd id="updNotesDd" hidden><p class="release-notes" id="updNotes"></p></dd>
+                </dl>
+                <p class="card-actions">
+                    <button type="button" class="btn btn-outline" id="updCheckBtn"><span aria-hidden="true">🔄</span> <span id="updCheckText">Check now</span></button>
+                    <button type="button" class="btn btn-primary" id="updInstallBtn" hidden><span aria-hidden="true">⬇️</span> <span data-i18n="upd.install">Install and restart</span></button>
+                </p>
+                <div class="upd-progress" id="updProgressContainer" hidden>
+                    <div class="bar" role="progressbar" aria-label="Update download" data-i18n-attr="aria-label:upd.progressLabel" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" id="updProgressWrap"><div id="updProgressBar"></div></div>
+                    <p class="inline-note" id="updInstallStatus" aria-live="polite" data-i18n="upd.downloading">Downloading…</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== Écran 4 : Changelog ===== -->
+        <section class="screen page-pad" id="screen-changelog" aria-labelledby="h-changelog" hidden>
+            <h1 id="h-changelog" tabindex="-1" data-i18n="nav.changelog">Changelog</h1>
+            <p class="lead" data-i18n="cl.lead">Version history.</p>
+            <div class="card timeline" id="changelogContainer">
+                <p class="inline-note" data-i18n="cl.loading">Loading the version history…</p>
+            </div>
+        </section>
+
+        <!-- ===== Écran 5 : À propos ===== -->
+        <section class="screen page-pad" id="screen-about" aria-labelledby="h-about" hidden>
+            <h1 id="h-about" tabindex="-1" data-i18n="nav.about">About</h1>
+            <p class="lead" id="aboutVersionLine">LGO Video Shrinker</p>
+            <div class="card">
+                <dl class="kv">
+                    <dt data-i18n="about.description">Description</dt><dd data-i18n-html="about.descriptionText">Native Windows application to scan your folders of large videos (<code>.mp4</code>, <code>.mkv</code>, <code>.mov</code>, <code>.avi</code>, <code>.webm</code>), compress them to H.264 or H.265/HEVC with FFmpeg (NVIDIA RTX, Intel or AMD GPU hardware acceleration) and safely send the originals to the Windows Recycle Bin.</dd>
+                    <dt>Stack</dt><dd><span class="tech-list"><span class="tag">Tauri v2</span><span class="tag">Rust</span><span class="tag">FFmpeg / ffprobe</span><span class="tag">NVIDIA NVENC</span><span class="tag">Vite</span></span></dd>
+                    <dt data-i18n="about.repo">Repository</dt><dd><a href="https://github.com/lghio/lgo-video-shrinker" id="aboutRepoLink" data-external>github.com/lghio/lgo-video-shrinker</a></dd>
+                    <dt data-i18n="about.hw">Hardware acceleration</dt><dd id="aboutGpuSummary">—</dd>
+                    <dt data-i18n="about.lifetime">Total savings</dt><dd id="aboutLifetimeSummary" role="status">—</dd>
+                    <dt data-i18n="about.reduction">Average reduction</dt><dd id="aboutLifetimeReductionPct">—</dd>
+                </dl>
+                <p class="card-actions"><button type="button" class="btn btn-outline" id="aboutOpenChangelogBtn"><span aria-hidden="true">📋</span> <span data-i18n="about.viewChangelog">View the Changelog</span></button></p>
+            </div>
+        </section>
+    </main>
+
+    <!-- ===================== LOGS (repliés par défaut) ===================== -->
+    <aside class="logs collapsed" id="logPanel" aria-label="Server logs" data-i18n-attr="aria-label:logs.panel">
+        <div class="log-splitter" id="logSplitter" role="separator" aria-orientation="vertical" aria-label="Resize the log panel" title="Drag to resize" data-i18n-attr="aria-label:logs.resize;title:logs.dragResize" tabindex="0"></div>
+        <header>
+            <h2>📜 <span data-i18n="logs.title">Server logs</span></h2>
+            <span id="logStatus" class="log-status wait">⏳ Connecting…</span>
+            <button type="button" id="logClearBtn" title="Clear the logs" aria-label="Clear the logs" data-i18n-attr="title:logs.clear;aria-label:logs.clear"><span aria-hidden="true">🗑</span></button>
+            <button type="button" id="logToggleBtn" aria-label="Show the log panel" aria-expanded="false" aria-controls="logBody">▶</button>
         </header>
+        <div class="log-body" id="logBody" role="log" aria-live="off" tabindex="0" aria-label="Event log" data-i18n-attr="aria-label:logs.journal"></div>
+    </aside>
+</div>
 
-        <div class="row mb-4">
-            <div class="col-12">
-                <div class="card directory-drop-zone" id="directoryDropZone">
-                    <div class="card-body">
-                        <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-1">
-                            <label for="scanDirectory" class="form-label fw-bold mb-0">📂 Répertoire à scanner :</label>
-                            <small class="text-muted drag-drop-hint">📥 Glissez-déposez un dossier ici ou utilisez Parcourir…</small>
-                        </div>
-                        <div class="input-group mb-2">
-                            <input type="text" id="scanDirectory" class="form-control" 
-                                   list="recentDirectoriesList"
-                                   value="" 
-                                   placeholder="Entrez le chemin du répertoire à scanner">
-                            <button class="btn btn-outline-secondary" type="button" id="browseDirectoryBtn" title="Choisir un dossier">
-                                <span id="browseSpinner" class="spinner-border spinner-border-sm d-none" role="status"></span>
-                                <span id="browseText">📁 Parcourir…</span>
-                            </button>
-                        </div>
-                        <datalist id="recentDirectoriesList"></datalist>
-                        <div id="recentDirsContainer" class="recent-dirs-container d-none mb-2"></div>
-                        <small class="text-muted">Entrez le chemin complet du répertoire, cliquez sur un dossier récent ou glissez-déposez un dossier dans la fenêtre.</small>
-                    </div>
-                </div>
-            </div>
+<div class="toast" id="toast" role="status" hidden></div>
+<div class="toast is-error" id="toastError" role="alert" hidden></div>
+
+<!-- Dialogue : nouveau / modifier / dupliquer un profil -->
+<dialog id="profDlg" aria-labelledby="profDlgTitle">
+    <form id="profForm" class="dlg-form" novalidate>
+        <h2 id="profDlgTitle">New profile</h2>
+        <div class="pf-grid">
+            <div class="pf-row"><label for="pName" data-i18n="pf.name">Profile name</label>
+                <div><input type="text" id="pName" maxlength="40" required aria-describedby="pNameErr" autocomplete="off" style="width:100%"><div id="pNameErr" class="pf-err" role="alert" hidden></div></div></div>
+
+            <div class="pf-row"><span class="lbl" id="pCodecLbl" data-i18n="pf.codec">Video codec</span>
+                <div class="seg" role="radiogroup" aria-labelledby="pCodecLbl">
+                    <label><input type="radio" name="pCodec" value="h264" checked><span>H.264</span></label>
+                    <label><input type="radio" name="pCodec" value="hevc"><span>H.265 / HEVC</span></label>
+                </div></div>
+            <p class="pf-hint" data-i18n="pf.codecHint">H.264: maximum compatibility. HEVC: files ≈ 35% smaller, native playback on Windows / macOS / iOS.</p>
+
+            <div class="pf-row"><label for="pRes" data-i18n="pf.width">Maximum width</label>
+                <select id="pRes"><option value="480">480 px</option><option value="1280">1280 px (≈ 720p)</option><option value="1920">1920 px (≈ 1080p)</option><option value="0" data-i18n="pf.widthOriginal">Original resolution</option></select></div>
+            <p class="pf-hint" data-i18n="pf.widthHint">A video smaller than this width is never upscaled.</p>
+
+            <div class="pf-row"><label for="pCrf" data-i18n="pf.crf">Quality (CRF)</label>
+                <div class="pf-range"><span aria-hidden="true" data-i18n="pf.bestQuality">Best quality</span><input type="range" id="pCrf" min="18" max="34" step="1" aria-describedby="pCrfHint"><span aria-hidden="true" data-i18n="pf.smallFile">Small file</span><output id="pCrfOut" for="pCrf">23</output></div></div>
+            <p class="pf-hint" id="pCrfHint" data-i18n="pf.crfHint">The lower the value, the better the quality (and the bigger the file). Automatically converted for the encoder (GPU: CQ = CRF + 3).</p>
+
+            <div class="pf-row"><label for="pPreset" data-i18n="pf.speed">Encoding speed</label>
+                <select id="pPreset"><option value="fast" data-i18n="pf.speedFast">Fast</option><option value="medium" data-i18n="pf.speedMedium">Medium</option><option value="slow" data-i18n="pf.speedSlow">Slow (best compression)</option></select></div>
+
+            <div class="pf-row"><label for="pAudio" data-i18n="pf.audio">Audio</label>
+                <select id="pAudio"><option value="auto" data-i18n="pf.audioAuto">Copy if AAC ≤ 128 kbps, otherwise AAC 128 kbps</option><option value="aac128" data-i18n="pf.audio128">Always AAC 128 kbps</option><option value="aac192" data-i18n="pf.audio192">Always AAC 192 kbps</option></select></div>
+
+            <div class="pf-row"><label for="pEnc" data-i18n="pf.encoder">Encoder</label>
+                <select id="pEnc"><option value="auto" data-i18n="pf.encAuto">Automatic (GPU if available)</option><option value="cpu" data-i18n="pf.encCpu">CPU only (libx264 / libx265)</option></select></div>
+
+            <details class="pf-adv" id="pAdv"><summary data-i18n="pf.advanced">Advanced: extra FFmpeg arguments</summary>
+                <label for="pExtra" class="pf-hint" style="display:block;margin-left:0" data-i18n-html="pf.extraHint">Appended to the command after the profile arguments. Reserved for advanced users (e.g. <code>-r 30</code>); options already handled by the profile are rejected.</label>
+                <input type="text" id="pExtra" placeholder="e.g. -r 30" data-i18n-attr="placeholder:pf.extraPlaceholder" class="mono" maxlength="500" autocomplete="off" spellcheck="false" aria-describedby="pExtraErr">
+                <div id="pExtraErr" class="pf-err" role="alert" hidden></div></details>
+
+            <div><span class="lbl" id="pCmdLbl" data-i18n="pf.command">Generated FFmpeg command (preview)</span><pre id="pCmd" class="pf-cmd" tabindex="0" aria-labelledby="pCmdLbl"></pre></div>
         </div>
-
-        <div class="row mb-4">
-            <div class="col-12">
-                <div class="d-flex gap-3 align-items-center flex-wrap">
-                    <label for="minSize" class="text-white fw-bold mb-0">Taille minimale :</label>
-                    <select id="minSize" class="form-select w-auto">
-                        <option value="0">Toutes les vidéos (MP4, MOV, MKV, AVI, WebM)</option>
-                        <option value="0.1">≥ 100 MB</option>
-                        <option value="0.5">≥ 500 MB</option>
-                        <option value="1" selected>≥ 1 GB</option>
-                        <option value="2">≥ 2 GB</option>
-                        <option value="5">≥ 5 GB</option>
-                    </select>
-                    <label for="codecSelect" class="text-white fw-bold mb-0">Codec vidéo :</label>
-                    <select id="codecSelect" class="form-select w-auto">
-                        <option value="h264" selected>H.264 (Compatibilité max)</option>
-                        <option value="hevc">H.265 / HEVC (Gain d'espace +35%)</option>
-                    </select>
-                    <button id="scanBtn" class="btn btn-primary btn-lg flex-grow-1">
-                        <span id="scanSpinner" class="spinner-border spinner-border-sm d-none" role="status"></span>
-                        <span id="scanText">📁 Scanner les vidéos</span>
-                    </button>
-                </div>
-                <div id="scanProgressContainer" class="mt-3 d-none">
-                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-                        <small id="scanProgressText" class="text-white fw-semibold">Analyse : 0 / 0 vidéos...</small>
-                        <button type="button" id="cancelScanBtn" class="btn btn-danger btn-sm">
-                            ⏹️ Arrêter le scan
-                        </button>
-                    </div>
-                    <div class="progress scan-progress">
-                        <div id="scanProgressBar" class="progress-bar progress-bar-striped progress-bar-animated bg-info"
-                             role="progressbar" style="width: 0%" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">0%</div>
-                    </div>
-                </div>
-            </div>
+        <div class="dlg-foot">
+            <button type="button" class="btn btn-outline" id="pCancel" data-i18n="common.cancel">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="pSave" data-i18n="pf.save">Save profile</button>
         </div>
+    </form>
+</dialog>
 
-        <div id="statsCard" class="card mb-4 d-none">
-            <div class="card-body">
-                <div class="row text-center">
-                    <div class="col-md-4">
-                        <h3 id="videoCount" class="text-primary">0</h3>
-                        <p class="text-muted">Vidéos trouvées</p>
-                    </div>
-                    <div class="col-md-4">
-                        <h3 id="totalSize" class="text-warning">0 GB</h3>
-                        <p class="text-muted">Taille totale</p>
-                    </div>
-                    <div class="col-md-4">
-                        <h3 id="potentialSaving" class="text-success">~0 GB</h3>
-                        <p id="potentialSavingLabel" class="text-muted">Économie potentielle (50%)</p>
-                    </div>
-                </div>
-                <div id="lifetimeStatsBadge" class="lifetime-stats-banner text-center mt-2 pt-2 border-top small text-muted">
-                    🏆 Cumul historique sur ce PC : <strong id="lifetimeSavedGb" class="text-success">0.00 GB</strong> économisés (<span id="lifetimeVideosCount">0</span> vidéo(s))
-                </div>
-            </div>
+<!-- Dialogue : confirmation d'envoi des originaux à la corbeille -->
+<dialog id="delDlg" aria-labelledby="delTitle" aria-describedby="delDesc">
+    <form id="delForm" class="dlg-form" method="dialog" novalidate>
+        <h2 id="delTitle"><span aria-hidden="true">♻️</span> <span id="delTitleText">Send the originals to the Recycle Bin?</span></h2>
+        <p id="delDesc" class="del-desc" data-i18n="dd.desc">These files will be moved to the Windows Recycle Bin: you will be able to restore them. Their compressed version is kept.</p>
+        <div id="delSkip" class="del-skip" role="note" hidden></div>
+        <p id="delOk" class="del-ok" role="status" hidden></p>
+        <div id="delErrors" class="del-errors" role="alert" tabindex="0" hidden></div>
+        <ul id="delList" class="del-list" tabindex="0" aria-label="List of original files to send to the Recycle Bin" data-i18n-attr="aria-label:dd.listLabel"></ul>
+        <p id="delSummary" class="del-summary"></p>
+        <label class="del-rename" id="delRenameWrap"><input type="checkbox" id="delRename" checked> <span><span aria-hidden="true">✏️</span> <span data-i18n-html="dd.rename">Keep the original name: rename <code>_compressed.mp4</code> after sending to the Recycle Bin</span></span></label>
+        <div class="dlg-foot">
+            <button type="button" class="btn btn-outline" id="delCancel" autofocus>Cancel</button>
+            <button type="submit" class="btn btn-danger" id="delConfirm"><span aria-hidden="true">♻️</span> Send to the Recycle Bin</button>
         </div>
+    </form>
+</dialog>
 
-        <div id="batchActions" class="card mb-4 d-none">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
-                    <div>
-                        <h6 class="mb-1">Actions groupées</h6>
-                        <p class="mb-0 text-muted"><span id="selectedCount">0</span> vidéo(s) sélectionnée(s)</p>
-                    </div>
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <span class="fw-bold small text-secondary">Qualité globale :</span>
-                        <div class="batch-quality-selector" role="group" aria-label="Qualité globale">
-                            <button type="button" class="batch-quality-btn" data-quality="low" title="Appliquer la qualité Rapide (480p)">
-                                🏃 Rapide
-                            </button>
-                            <button type="button" class="batch-quality-btn active" data-quality="medium" title="Appliquer la qualité Équilibré (720p)">
-                                ⚖️ Équilibré
-                            </button>
-                            <button type="button" class="batch-quality-btn" data-quality="high" title="Appliquer la qualité Lent (résolution originale)">
-                                🎯 Lent
-                            </button>
-                        </div>
-                    </div>
-                    <div class="d-flex gap-2 flex-wrap">
-                        <button id="selectAllBtn" class="btn btn-outline-primary">✓ Tout sélectionner</button>
-                        <button id="deselectAllBtn" class="btn btn-outline-secondary">✗ Tout désélectionner</button>
-                        <button id="batchCompressBtn" class="btn btn-success btn-lg">
-                            <span id="batchSpinner" class="spinner-border spinner-border-sm d-none" role="status"></span>
-                            <span id="batchText">🗜️ Compresser la sélection</span>
-                        </button>
-                        <button id="batchDeleteOriginalsBtn" class="btn btn-danger btn-lg">
-                            ♻️ Supprimer les originaux
-                        </button>
-                    </div>
-                </div>
-                <div id="batchProgress" class="mt-3 d-none">
-                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-                        <small id="currentVideoText">Traitement en cours...</small>
-                        <div class="d-flex align-items-center gap-2">
-                            <small id="batchEtaText" class="text-primary fw-semibold d-none"></small>
-                            <small id="progressText">0 / 0</small>
-                        </div>
-                    </div>
-                    <div class="progress">
-                        <div id="batchProgressBar" class="progress-bar progress-bar-striped progress-bar-animated" 
-                             role="progressbar" style="width: 0%">0%</div>
-                    </div>
-                    <div class="mt-2 text-center">
-                        <button id="batchStopBtn" class="btn btn-danger btn-sm">
-                            ⏹️ Arrêter la compression
-                        </button>
-                    </div>
-                </div>
-                <div id="batchSummaryBanner" class="alert alert-success mt-3 mb-0 d-none" role="status"></div>
-            </div>
+<!-- Dialogue générique de confirmation (suppression de profil, réinitialisation du cumul…) -->
+<dialog id="confirmDlg" class="small" aria-labelledby="confirmTitle" aria-describedby="confirmMsg">
+    <form id="confirmForm" class="dlg-form" method="dialog">
+        <h2 id="confirmTitle">Confirm</h2>
+        <p id="confirmMsg" class="confirm-msg"></p>
+        <div class="dlg-foot">
+            <button type="button" class="btn btn-outline" id="confirmCancel">Cancel</button>
+            <button type="submit" class="btn btn-danger" id="confirmOk">Confirm</button>
         </div>
+    </form>
+</dialog>
 
-        <div id="filterToolbar" class="card mb-4 d-none">
-            <div class="card-body py-3">
-                <div class="row g-2 align-items-center">
-                    <div class="col-lg-5 col-md-12">
-                        <div class="input-group">
-                            <input type="text" id="videoSearchInput" class="form-control"
-                                   placeholder="🔍 Rechercher par nom ou sous-dossier...">
-                            <button class="btn btn-outline-secondary" type="button" id="clearSearchBtn" title="Effacer la recherche">
-                                ✕
-                            </button>
-                        </div>
-                    </div>
-                    <div class="col-lg-3 col-sm-6">
-                        <div class="d-flex align-items-center gap-2">
-                            <label for="videoStatusFilter" class="form-label small fw-bold text-secondary mb-0 text-nowrap">Statut :</label>
-                            <select id="videoStatusFilter" class="form-select form-select-sm">
-                                <option value="all" selected>Toutes les vidéos</option>
-                                <option value="to_compress">À compresser uniquement</option>
-                                <option value="compressed">Déjà compressées</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="col-lg-3 col-sm-6">
-                        <div class="d-flex align-items-center gap-2">
-                            <label for="videoSortSelect" class="form-label small fw-bold text-secondary mb-0 text-nowrap">Tri :</label>
-                            <select id="videoSortSelect" class="form-select form-select-sm">
-                                <option value="size_desc" selected>Taille (décroissant)</option>
-                                <option value="size_asc">Taille (croissant)</option>
-                                <option value="duration_desc">Durée (décroissant)</option>
-                                <option value="duration_asc">Durée (croissant)</option>
-                                <option value="bitrate_desc">Bitrate (décroissant)</option>
-                                <option value="name_asc">Nom (A → Z)</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="col-lg-1 col-12 text-lg-end">
-                        <span id="visibleVideosCount" class="badge bg-primary rounded-pill px-3 py-2">Affichées : 0 / 0</span>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div id="videoList" class="row row-cols-1 g-4"></div>
-        </div><!-- /container-fluid -->
-    </div><!-- /main-content -->
-
-    <!-- Splitter redimensionnable -->
-    <div class="log-splitter" id="logSplitter" title="Glisser pour redimensionner"></div>
-
-    <!-- Panneau de logs (colonne droite fixe) -->
-    <div class="log-panel" id="logPanel">
-        <div class="log-panel-header">
-            <span>📋 Logs serveur</span>
-            <div class="d-flex gap-2 align-items-center">
-                <span id="logStatus" class="log-status log-status-connecting">⏳</span>
-                <button class="btn btn-sm btn-outline-secondary" id="logClearBtn" title="Effacer les logs">🗑</button>
-                <button class="btn btn-sm btn-outline-secondary" id="logToggleBtn" title="Réduire/Agrandir">◀</button>
-            </div>
-        </div>
-        <div class="log-body" id="logBody"></div>
-    </div>
-</div><!-- /app-layout -->
-
-    <!-- Modale de confirmation suppression en lot -->
-    <div class="modal fade" id="batchDeleteModal" tabindex="-1" aria-labelledby="batchDeleteModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content">
-                <div class="modal-header bg-danger text-white">
-                    <h5 class="modal-title" id="batchDeleteModalLabel">♻️ Envoi à la corbeille en lot</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fermer"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="alert alert-warning">
-                        <strong>♻️ Corbeille :</strong> Les fichiers originaux suivants seront envoyés dans la <strong>corbeille Windows</strong> (récupérables) :
-                    </div>
-                    <div id="batchDeleteSkipNotice"></div>
-                    <ul id="batchDeleteFileList" class="list-group mb-3"></ul>
-                    <div class="form-check mb-3 p-3 bg-light rounded border">
-                        <input class="form-check-input" type="checkbox" id="batchRenameCompressedCheck" checked>
-                        <label class="form-check-label fw-semibold text-dark" for="batchRenameCompressedCheck">
-                            ✏️ Renommer automatiquement le fichier "_compressed.mp4" avec le nom original après envoi à la corbeille
-                        </label>
-                    </div>
-                    <p class="text-muted mb-0" id="batchDeleteSummary"></p>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
-                    <button type="button" class="btn btn-warning" id="batchDeleteConfirmBtn">♻️ Envoyer à la corbeille</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Modale À propos (About) -->
-    <div class="modal fade" id="aboutModal" tabindex="-1" aria-labelledby="aboutModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-centered">
-            <div class="modal-content about-modal-content">
-                <div class="modal-header about-modal-header text-white">
-                    <h5 class="modal-title d-flex align-items-center gap-2" id="aboutModalLabel">
-                        <span>🎬</span>
-                        <span>À propos de LGO Video Shrinker</span>
-                        <span id="aboutVersionBadge" class="badge bg-light text-dark ms-2">v1.1.0</span>
-                    </h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fermer"></button>
-                </div>
-                <div class="modal-body">
-                    <p class="lead mb-3">
-                        Application Windows native pour scanner récursivement vos dossiers de vidéos volumineuses (<code>.mp4</code>, <code>.mov</code>, <code>.mkv</code>, <code>.avi</code>, <code>.webm</code>), les compresser en H.264 ou H.265/HEVC à haute vitesse avec accélération matérielle GPU NVIDIA RTX (NVENC) et envoyer les originaux en toute sécurité dans la corbeille Windows.
-                    </p>
-
-                    <!-- Carte Accélération Matérielle & GPU -->
-                    <div class="card gpu-info-card mb-3">
-                        <div class="card-body">
-                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-                                <h6 class="card-title mb-0 fw-bold d-flex align-items-center gap-2">
-                                    <span>⚡ Accélération Matérielle &amp; GPU</span>
-                                </h6>
-                                <button type="button" id="reprobeGpuBtn" class="btn btn-sm btn-outline-success fw-semibold">
-                                    🔍 Relancer la détection GPU / RTX
-                                </button>
-                            </div>
-                            <div class="row g-2 small">
-                                <div class="col-sm-6">
-                                    <div class="p-2 rounded bg-light border h-100">
-                                        <div class="text-muted fw-semibold">Modèle GPU détecté</div>
-                                        <div id="aboutGpuName" class="fw-bold text-dark mt-1">Détection en cours...</div>
-                                    </div>
-                                </div>
-                                <div class="col-sm-6">
-                                    <div class="p-2 rounded bg-light border h-100">
-                                        <div class="text-muted fw-semibold">Statut RTX</div>
-                                        <div id="aboutRtxStatus" class="mt-1">
-                                            <span class="badge bg-secondary">Analyse...</span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="col-sm-4">
-                                    <div class="p-2 rounded bg-light border h-100">
-                                        <div class="text-muted fw-semibold">Encodeur actif</div>
-                                        <div id="aboutEncoderName" class="fw-bold font-monospace text-primary mt-1">-</div>
-                                    </div>
-                                </div>
-                                <div class="col-sm-8">
-                                    <div class="p-2 rounded bg-light border h-100">
-                                        <div class="text-muted fw-semibold">Pipeline d'encodage</div>
-                                        <div id="aboutEncoderPipeline" class="text-dark mt-1">-</div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Carte Historique cumulé sur ce PC -->
-                    <div class="card lifetime-info-card mb-3">
-                        <div class="card-body">
-                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-                                <h6 class="card-title mb-0 fw-bold d-flex align-items-center gap-2">
-                                    <span>🏆 Historique cumulé sur ce PC</span>
-                                </h6>
-                                <button type="button" id="resetLifetimeStatsBtn" class="btn btn-sm btn-outline-danger fw-semibold">
-                                    🗑️ Réinitialiser l'historique
-                                </button>
-                            </div>
-                            <div class="row g-2 small text-center">
-                                <div class="col-sm-4">
-                                    <div class="p-2 rounded bg-light border h-100">
-                                        <div class="text-muted fw-semibold">Espace total économisé</div>
-                                        <div id="aboutLifetimeSavedGb" class="fw-bold text-success fs-6 mt-1">0.00 GB</div>
-                                    </div>
-                                </div>
-                                <div class="col-sm-4">
-                                    <div class="p-2 rounded bg-light border h-100">
-                                        <div class="text-muted fw-semibold">Vidéos compressées</div>
-                                        <div id="aboutLifetimeVideosCount" class="fw-bold text-primary fs-6 mt-1">0 vidéo(s)</div>
-                                    </div>
-                                </div>
-                                <div class="col-sm-4">
-                                    <div class="p-2 rounded bg-light border h-100">
-                                        <div class="text-muted fw-semibold">Réduction moyenne</div>
-                                        <div id="aboutLifetimeReductionPct" class="fw-bold text-dark fs-6 mt-1">-0.0%</div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Stack technologique & Dépôt -->
-                    <div class="row g-3 small">
-                        <div class="col-md-6">
-                            <div class="p-3 rounded border bg-light h-100">
-                                <h6 class="fw-bold mb-2">🛠️ Stack Technologique</h6>
-                                <div class="d-flex flex-wrap gap-1">
-                                    <span class="badge bg-primary">Tauri v2</span>
-                                    <span class="badge bg-dark">Rust</span>
-                                    <span class="badge bg-success">FFmpeg / ffprobe Sidecars</span>
-                                    <span class="badge bg-success">NVIDIA NVENC VBR HQ</span>
-                                    <span class="badge bg-info text-dark">Bootstrap 5.3</span>
-                                    <span class="badge bg-secondary">Vite</span>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="col-md-6">
-                            <div class="p-3 rounded border bg-light h-100">
-                                <h6 class="fw-bold mb-2">🔗 Dépôt &amp; Auteur</h6>
-                                <p class="mb-1"><strong>Projet :</strong> LGO Video Shrinker</p>
-                                <p class="mb-0">
-                                    <strong>GitHub :</strong>
-                                    <a href="https://github.com/lghio/lgo-video-shrinker" id="aboutRepoLink" target="_blank" rel="noopener noreferrer">
-                                        https://github.com/lghio/lgo-video-shrinker
-                                    </a>
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div class="modal-footer justify-content-between">
-                    <button type="button" class="btn btn-outline-primary btn-sm" id="aboutOpenChangelogBtn">
-                        📋 Voir le Changelog
-                    </button>
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Modale Changelog (Historique des versions) -->
-    <div class="modal fade" id="changelogModal" tabindex="-1" aria-labelledby="changelogModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-xl modal-dialog-scrollable modal-dialog-centered">
-            <div class="modal-content changelog-modal-content">
-                <div class="modal-header about-modal-header text-white">
-                    <h5 class="modal-title d-flex align-items-center gap-2" id="changelogModalLabel">
-                        <span>📋 Changelog — Historique des versions</span>
-                    </h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fermer"></button>
-                </div>
-                <div class="modal-body">
-                    <div id="changelogContainer" class="changelog-timeline">
-                        <div class="text-center text-muted py-4">Chargement de l'historique des versions...</div>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <script type="module" src="./js/main.js"></script>
+<script type="module" src="./js/main.js"></script>
 </body>
 </html>

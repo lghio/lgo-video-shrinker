@@ -31,10 +31,57 @@ pub fn is_supported_video_extension(path_or_name: &str) -> bool {
         .any(|ext| lower.ends_with(ext))
 }
 
+/// Normalise un filtre d'extensions demandé par le frontend (ex. `["MKV", ".mp4"]`) :
+/// minuscules, point initial obligatoire, doublons retirés, et toute extension hors
+/// `ALLOWED_VIDEO_EXTENSIONS` ignorée. `None` ou liste (effectivement) vide => les 5 formats.
+pub fn normalize_extension_filter(extensions: Option<&[String]>) -> Vec<&'static str> {
+    let mut selected: Vec<&'static str> = Vec::new();
+    if let Some(list) = extensions {
+        for raw in list {
+            let trimmed = raw.trim().to_lowercase();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let dotted = if trimmed.starts_with('.') {
+                trimmed
+            } else {
+                format!(".{}", trimmed)
+            };
+            if let Some(allowed) = ALLOWED_VIDEO_EXTENSIONS.iter().find(|e| **e == dotted) {
+                if !selected.contains(allowed) {
+                    selected.push(allowed);
+                }
+            }
+        }
+    }
+    if selected.is_empty() {
+        selected.extend(ALLOWED_VIDEO_EXTENSIONS.iter());
+    }
+    selected
+}
+
+/// Extension (minuscule, avec point) d'un nom de fichier vidéo supporté, ex. `".mkv"`.
+pub fn video_extension_of(file_name: &str) -> Option<&'static str> {
+    let lower = file_name.trim().to_lowercase();
+    ALLOWED_VIDEO_EXTENSIONS
+        .iter()
+        .find(|ext| lower.ends_with(**ext))
+        .copied()
+}
+
+/// Vrai si le fichier est supporté (hors `*_compressed.mp4` / `*.tmp.mp4`) ET dans le filtre.
+pub fn matches_extension_filter(file_name: &str, allowed: &[&str]) -> bool {
+    is_supported_video_extension(file_name)
+        && video_extension_of(file_name).map_or(false, |ext| allowed.contains(&ext))
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct VideoItem {
     pub path: String,
     pub name: String,
+    /// Extension en minuscules avec point initial (ex. `".mkv"`), pour le décompte par format.
+    #[serde(default)]
+    pub extension: String,
     pub size_gb: f64,
     pub size_bytes: u64,
     pub duration: Option<f64>,
@@ -338,6 +385,30 @@ pub fn scan_directory_with_progress<F>(
 where
     F: Fn(usize, usize, &str) + Sync,
 {
+    scan_directory_with_filter(
+        ffprobe_path,
+        raw_dir,
+        min_size_gb,
+        None,
+        cancel_flag,
+        on_progress,
+    )
+}
+
+/// Comme `scan_directory_with_progress`, avec un filtre d'extensions optionnel
+/// (voir `normalize_extension_filter` : `None`/vide = les 5 formats).
+pub fn scan_directory_with_filter<F>(
+    ffprobe_path: &Path,
+    raw_dir: &str,
+    min_size_gb: f64,
+    extensions: Option<&[String]>,
+    cancel_flag: Option<&AtomicBool>,
+    on_progress: F,
+) -> Result<ScanResponse, String>
+where
+    F: Fn(usize, usize, &str) + Sync,
+{
+    let allowed_extensions = normalize_extension_filter(extensions);
     let scan_directory = normalize_path(raw_dir);
     if scan_directory.is_empty() {
         return Err("Veuillez spécifier un répertoire à scanner.".to_string());
@@ -372,7 +443,7 @@ where
             continue;
         }
         let file_name = entry.file_name().to_string_lossy().to_string();
-        if !is_supported_video_extension(&file_name) {
+        if !matches_extension_filter(&file_name, &allowed_extensions) {
             continue;
         }
 
@@ -484,6 +555,9 @@ where
                         local_items.push(VideoItem {
                             path: cand.file_path.clone(),
                             name: cand.file_name.clone(),
+                            extension: video_extension_of(&cand.file_name)
+                                .unwrap_or_default()
+                                .to_string(),
                             size_gb: round_2(cand.size_gb),
                             size_bytes: cand.size_bytes,
                             duration,
@@ -560,12 +634,17 @@ pub async fn scan_videos(
     state: State<'_, AppState>,
     directory: Option<String>,
     min_size_gb: Option<f64>,
+    extensions: Option<Vec<String>>,
 ) -> Result<ScanResponse, String> {
     let raw_dir = directory
         .filter(|d| !d.trim().is_empty())
         .unwrap_or_else(|| state.default_directory.clone());
     let min_size = min_size_gb.unwrap_or(0.0);
     let ffprobe_path = state.ffprobe_path.clone();
+    let extension_filter: Vec<String> = normalize_extension_filter(extensions.as_deref())
+        .into_iter()
+        .map(|e| e.to_string())
+        .collect();
 
     state.scan_cancelled.store(false, Ordering::SeqCst);
     let cancel_flag = state.scan_cancelled.clone();
@@ -575,16 +654,19 @@ pub async fn scan_videos(
     log_info(
         &app,
         format!(
-            "[SCAN] Analyse du répertoire '{}' (taille min : {} GB)...",
-            raw_dir, min_size
+            "[SCAN] Analyse du répertoire '{}' (taille min : {} GB, formats : {})...",
+            raw_dir,
+            min_size,
+            extension_filter.join(" ")
         ),
     );
 
     let result = tokio::task::spawn_blocking(move || {
-        scan_directory_with_progress(
+        scan_directory_with_filter(
             &ffprobe_path,
             &raw_dir,
             min_size,
+            Some(&extension_filter),
             Some(&cancel_flag),
             |current, total, current_file| {
                 let _ = app_for_progress.emit(
@@ -986,6 +1068,140 @@ mod tests {
             .find(|v| v.name == "recording.mkv")
             .expect("recording.mkv should be in scan results");
         assert!(!mkv_item.is_already_compressed);
+        // Champ `extension` : minuscule avec point, même pour `iphone.MOV`.
+        assert_eq!(mov_item.extension, ".mov");
+        assert_eq!(mkv_item.extension, ".mkv");
+    }
+
+    fn write_dummy(dir: &Path, name: &str, size: usize) {
+        File::create(dir.join(name))
+            .unwrap()
+            .write_all(&vec![0u8; size])
+            .unwrap();
+    }
+
+    fn scan_names(dir: &Path, extensions: Option<Vec<String>>) -> Vec<String> {
+        let resp = scan_directory_with_filter(
+            Path::new("nonexistent_ffprobe"),
+            &dir.to_string_lossy(),
+            0.0,
+            extensions.as_deref(),
+            None,
+            |_, _, _| {},
+        )
+        .unwrap();
+        let mut names: Vec<String> = resp.videos.into_iter().map(|v| v.name).collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn test_extension_filter_selects_only_requested_format() {
+        let dir = tempdir().unwrap();
+        write_dummy(dir.path(), "a.mp4", 100);
+        write_dummy(dir.path(), "b.mkv", 100);
+        write_dummy(dir.path(), "c.mov", 100);
+
+        assert_eq!(
+            scan_names(dir.path(), Some(vec![".mkv".to_string()])),
+            vec!["b.mkv"]
+        );
+        assert_eq!(
+            scan_names(dir.path(), Some(vec![".mp4".to_string(), "mov".to_string()])),
+            vec!["a.mp4", "c.mov"]
+        );
+    }
+
+    #[test]
+    fn test_extension_filter_unknown_extension_ignored() {
+        let dir = tempdir().unwrap();
+        write_dummy(dir.path(), "a.mp4", 100);
+        write_dummy(dir.path(), "b.mkv", 100);
+        write_dummy(dir.path(), "notes.txt", 100);
+
+        // Extension inconnue seule => aucune extension valide => retombe sur les 5 formats
+        assert_eq!(
+            scan_names(dir.path(), Some(vec![".txt".to_string()])),
+            vec!["a.mp4", "b.mkv"]
+        );
+        // Extension inconnue mélangée à une valide => seule la valide compte
+        assert_eq!(
+            scan_names(
+                dir.path(),
+                Some(vec![".txt".to_string(), ".exe".to_string(), ".mkv".to_string()])
+            ),
+            vec!["b.mkv"]
+        );
+        assert_eq!(
+            normalize_extension_filter(Some(&[".txt".to_string(), "".to_string()])),
+            ALLOWED_VIDEO_EXTENSIONS.to_vec()
+        );
+    }
+
+    #[test]
+    fn test_extension_filter_none_or_empty_means_all_five_formats() {
+        let dir = tempdir().unwrap();
+        for name in ["a.mp4", "b.mkv", "c.mov", "d.avi", "e.webm"] {
+            write_dummy(dir.path(), name, 100);
+        }
+        let all = vec!["a.mp4", "b.mkv", "c.mov", "d.avi", "e.webm"];
+        assert_eq!(scan_names(dir.path(), None), all);
+        assert_eq!(scan_names(dir.path(), Some(vec![])), all);
+        assert_eq!(normalize_extension_filter(None).len(), 5);
+    }
+
+    #[test]
+    fn test_extension_filter_is_case_insensitive_and_normalizes() {
+        let dir = tempdir().unwrap();
+        write_dummy(dir.path(), "Clip.MKV", 100);
+        write_dummy(dir.path(), "other.mp4", 100);
+
+        assert_eq!(
+            scan_names(dir.path(), Some(vec![".MKV".to_string()])),
+            vec!["Clip.MKV"]
+        );
+        assert_eq!(
+            scan_names(dir.path(), Some(vec!["  MkV ".to_string()])),
+            vec!["Clip.MKV"]
+        );
+        // doublons retirés
+        assert_eq!(
+            normalize_extension_filter(Some(&[".mkv".to_string(), "MKV".to_string()])),
+            vec![".mkv"]
+        );
+    }
+
+    #[test]
+    fn test_extension_filter_keeps_compressed_and_tmp_exclusions() {
+        let dir = tempdir().unwrap();
+        write_dummy(dir.path(), "a.mp4", 100);
+        write_dummy(dir.path(), "a_compressed.mp4", 50);
+        write_dummy(dir.path(), "a_compressed.tmp.mp4", 50);
+        write_dummy(dir.path(), "b.mkv", 100);
+
+        assert_eq!(
+            scan_names(dir.path(), Some(vec![".mp4".to_string()])),
+            vec!["a.mp4"]
+        );
+        assert_eq!(scan_names(dir.path(), None), vec!["a.mp4", "b.mkv"]);
+        assert!(!matches_extension_filter("a_compressed.mp4", &[".mp4"]));
+        assert!(!matches_extension_filter("a_compressed.tmp.mp4", &[".mp4"]));
+        assert!(matches_extension_filter("a.MP4", &[".mp4"]));
+        assert!(!matches_extension_filter("a.mkv", &[".mp4"]));
+    }
+
+    #[test]
+    fn test_video_item_serializes_extension_field() {
+        let dir = tempdir().unwrap();
+        write_dummy(dir.path(), "x.MKV", 100);
+        let resp = scan_directory_sync(
+            Path::new("nonexistent_ffprobe"),
+            &dir.path().to_string_lossy(),
+            0.0,
+        )
+        .unwrap();
+        let value = serde_json::to_value(&resp.videos[0]).unwrap();
+        assert_eq!(value["extension"], ".mkv");
     }
 
     #[test]

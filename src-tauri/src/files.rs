@@ -86,6 +86,10 @@ pub fn compute_compressed_counterpart(original_video_path: &Path) -> PathBuf {
 }
 
 /// Renomme `<stem>_compressed.mp4` en `<stem>.mp4` une fois le fichier original envoyé à la corbeille.
+///
+/// Ne jamais écraser : sous Windows `fs::rename` remplace la destination, donc si `<stem>.mp4`
+/// existe déjà (ex. original `foo.mkv` + autre fichier `foo.mp4`), le renommage est refusé avec un
+/// message explicite (`Err`, non fatal pour l'appelant) et aucun fichier n'est touché.
 pub fn rename_compressed_to_original(original_path: &Path) -> Result<Option<String>, String> {
     if original_path.exists() {
         return Err("Le fichier original existe encore sur le disque".to_string());
@@ -100,6 +104,21 @@ pub fn rename_compressed_to_original(original_path: &Path) -> Result<Option<Stri
         .unwrap_or_default();
     let parent = original_path.parent().unwrap_or_else(|| Path::new(""));
     let target_path = parent.join(format!("{}.mp4", stem));
+
+    // `symlink_metadata` détecte aussi un lien symbolique cassé ; `exists()` seul le manquerait.
+    if target_path.exists() || std::fs::symlink_metadata(&target_path).is_ok() {
+        return Err(format!(
+            "Renommage ignoré : « {} » existe déjà dans ce dossier (autre fichier du même nom). Le fichier compressé est conservé sous « {} » et aucun fichier n'a été écrasé.",
+            target_path
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default(),
+            compressed_path
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default(),
+        ));
+    }
 
     std::fs::rename(&compressed_path, &target_path).map_err(|e| {
         format!(
@@ -182,6 +201,7 @@ pub async fn delete_file(
             Ok(None) => {}
             Err(rename_err) => {
                 log_error(&app, format!("[ERROR] {}", rename_err));
+                msg = format!("{} — {}", msg, rename_err);
             }
         }
     }
@@ -230,6 +250,7 @@ pub async fn delete_batch(
                         &app_clone,
                         format!("[CORBEILLE] Fichier envoyé à la corbeille : {}", clean_path),
                     );
+                    let mut warning: Option<String> = None;
                     let mut renamed_to: Option<String> = None;
                     if should_rename {
                         match rename_compressed_to_original(Path::new(&normalized)) {
@@ -246,13 +267,14 @@ pub async fn delete_batch(
                             Ok(None) => {}
                             Err(rename_err) => {
                                 log_error(&app_clone, format!("[ERROR] {}", rename_err));
+                                warning = Some(rename_err);
                             }
                         }
                     }
                     items.push(BatchDeleteItemResult {
                         path: raw_path,
                         status: "success".to_string(),
-                        message: None,
+                        message: warning,
                         renamed_to,
                     });
                 }
@@ -474,6 +496,33 @@ mod tests {
         assert_eq!(renamed_mov, expected_final_mp4.to_string_lossy().to_string());
         assert!(expected_final_mp4.exists());
         assert!(!comp_mov_mp4.exists());
+    }
+
+    #[test]
+    fn test_rename_compressed_to_original_never_overwrites_existing_destination() {
+        use std::io::Write;
+
+        let dir = tempdir().unwrap();
+        // Cas foo.mkv + foo.mp4 : l'original .mkv est envoyé à la corbeille, mais foo.mp4 existe
+        // (autre fichier de l'utilisateur) : foo_compressed.mp4 ne doit PAS l'écraser.
+        let orig_mkv = dir.path().join("foo.mkv"); // absent (corbeille)
+        let other_mp4 = dir.path().join("foo.mp4");
+        let comp = dir.path().join("foo_compressed.mp4");
+        File::create(&other_mp4)
+            .unwrap()
+            .write_all(b"user-owned-foo-mp4")
+            .unwrap();
+        File::create(&comp)
+            .unwrap()
+            .write_all(b"compressed-from-mkv")
+            .unwrap();
+
+        let err = rename_compressed_to_original(&orig_mkv).unwrap_err();
+        assert!(err.contains("Renommage ignoré"), "{}", err);
+        assert!(err.contains("foo.mp4") && err.contains("foo_compressed.mp4"), "{}", err);
+
+        assert_eq!(std::fs::read(&other_mp4).unwrap(), b"user-owned-foo-mp4");
+        assert_eq!(std::fs::read(&comp).unwrap(), b"compressed-from-mkv");
     }
 
     #[test]

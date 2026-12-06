@@ -4,14 +4,14 @@
 
 A Windows desktop application to recursively scan folders for large video files (`.mp4`, `.mov`, `.mkv`, `.avi`, `.webm`), compress them into `.mp4` using FFmpeg (with automatic H.264 & H.265/HEVC hardware encoder detection: NVIDIA NVENC, Intel QuickSync, AMD AMF, or CPU `libx264`/`libx265`), monitor real-time progress, speed, ETA, and server logs in a split-pane UI, and safely move original files to the Windows Recycle Bin once compressed.
 
-The UI is in French.
+The UI is available in English (default) and French; the language is chosen in Settings → Language.
 
 ## Stack
 
 | Layer | Choice |
 |---|---|
 | Desktop Framework | Tauri v2 (Rust backend in `src-tauri/` + native Windows WebView2) |
-| Frontend | HTML5 + Bootstrap 5.3 (local bundle) + Vanilla JS + CSS bundled with Vite (`src/` $\rightarrow$ `src-tauri/target/frontend-dist/`) |
+| Frontend | HTML5 + Vanilla JS (modules ES) + custom CSS design system (RGAA / WCAG 2.1 AA palette) bundled with Vite (`src/` $\rightarrow$ `src-tauri/target/frontend-dist/`). Bootstrap is no longer used. |
 | Frontend–Backend IPC | `@tauri-apps/api` (`invoke` commands + `emit`/`listen` events) |
 | Video Processing | Static `ffmpeg` & `ffprobe` Tauri sidecar binaries (`src-tauri/binaries/`) via `tokio::process::Command` |
 | Folder Picker & Shell | `@tauri-apps/plugin-dialog` & `@tauri-apps/plugin-opener` |
@@ -38,37 +38,68 @@ lgo-video-shrinker/
 │       └── release.yml                # GitHub Actions CI/CD (TNR gate + signed Tauri v2 NSIS releases & latest.json)
 ├── PLAN/
 │   ├── V1-1-to-tauri.md               # Completed migration plan from Python/Electron to Tauri v2 + auto-update
-│   └── v2.md                          # Completed product & technical roadmap v1.1.0 -> v2.0.0 (18/18 tasks across 5 phases)
+│   ├── v2.md                          # Completed product & technical roadmap v1.1.0 -> v2.0.0 (18/18 tasks across 5 phases)
+│   ├── V3.md                          # v3.0.0 plan: left-menu UI, compact table, FFmpeg compression profiles, deletion confirmation popup, RGAA (T1-T15)
+│   ├── maquette-ui-v3/
+│   │   └── index.html                 # Non-functional HTML mockup of the v3 UI (reference for layout/labels/colors; deep links #settings, #updates, #profile-new, #delete, #palette)
+│   └── maquette-cut/
+│       └── index.html                 # Non-functional mockup of the "Couper une vidéo" screen (4 states: empty / edit / busy / done; interactive timeline)
 ├── scripts/
 │   ├── release.ps1                    # Pre-release Git/TNR check (--lib), UTF-8 SemVer version bump, commit, git tag, push & GH Actions watcher
 │   └── setup-updater-keys.ps1         # Generates Minisign keypair, updates tauri.conf.json pubkey & sets GH secret
+├── tests/
+│   ├── profiles.test.mjs              # Node test runner (`node --test`): profile migration/validation rules and SemVer comparison (16 tests; forces the French language since it asserts French labels)
+│   ├── i18n.test.mjs                  # Node tests for i18n: default EN, language switch/persistence, plurals, EN/FR key & `{param}` parity, every key used in index.html/modules exists, localized profile messages/names
+│   └── cut.test.mjs                   # Node tests for cutMath.js (time format/parse, bounds, keyboard step, size estimate) and cut.* i18n keys (7 tests)
 ├── src/                               # Tauri v2 + Vite frontend source
-│   ├── index.html                     # French UI: top menu bar, auto-update banner, Drag & Drop, codec/size selectors, scan progress, filter/sort toolbar, lifetime stats & modals (About, Changelog, Batch Delete)
+│   ├── index.html                     # UI v3 written in English (default) and translated at runtime via `data-i18n*` attributes: left nav + screens (Compress, Cut, Settings incl. Language card, Updates, Changelog, About), sticky zones, video table, batch action bar, profile & delete <dialog>s, collapsed log panel
 │   ├── css/
-│   │   └── style.css                  # Gradient UI theme, top menu bar, RTX & lifetime stats badges, filter toolbar, video cards, dropzone, recent folder chips & resizable log panel
+│   │   └── style.css                  # Design tokens (RGAA palette), nav, sticky zones, compact table, buttons/badges/chips, dialogs, toasts, log panel, responsive rules (900 px / 700 px height)
 │   └── js/
-│       ├── main.js                    # Tauri IPC frontend: parallel scan progress/cancel, instant search/filter/sort, H.264/HEVC compression, speed/ETA, taskbar progress & notifications, Smart Skip, lifetime stats, Recycle Bin + rename, About/Changelog modals
-│       └── updater.js                 # Automatic startup & manual update checker, progress bar & relaunch
+│       ├── main.js                    # Tauri IPC orchestration: scan (progress/cancel), compression single/batch (profile frozen at batch start), progress/ETA, taskbar & notifications, Smart Skip, delete flow, drag & drop, menu://action
+│       ├── i18n.js                    # i18n engine: `t(key, params)`, `tn()` plurals, `applyTranslations()` (data-i18n / data-i18n-html / data-i18n-attr), `getLanguage/setLanguage` (localStorage `uiLanguage`, default `en`), `onLanguageChange` hooks, `getLocale`
+│       ├── messages.js                # Message catalogue: each key → [EN, FR] (`.one`/`.other` plural keys, `{param}` placeholders)
+│       ├── router.js                  # 6-screen router (compress, cut, settings, updates, changelog, about; aria-current, focus management)
+│       ├── cut.js                     # "Couper une vidéo" screen: load/probe video, timeline (pointer + keyboard), <video> preview via convertFileSrc, keyframe snap hint, start_cut/cancel_cut, cut://event progress, optional trash of original, drop via `cut:drop`
+│       ├── cutMath.js                 # Pure helpers (formatTime/parseTime, withStart/withEnd min-duration clamp, keyboardStep, estimateSize) — testable with node --test
+│       ├── profiles.js                # Compression profile model: localStorage storage, validation, legacy migration (seedFromLegacy), default/last-used profile
+│       ├── profilesUi.js              # Settings profile table + New/Edit/Duplicate dialog, live FFmpeg command preview (preview_ffmpeg_command)
+│       ├── videoTable.js              # Compact video table rendering (8 row states, per-row actions, filter/sort/search, select-all)
+│       ├── deleteDialog.js            # Confirmation <dialog> listing originals before Recycle Bin deletion (initial focus on Annuler)
+│       ├── scanCriteria.js            # Scan criteria zone: directory, recents, min size, format chips (scanFormats), dirty hint
+│       ├── settings.js                # Settings screen: GPU card, default scan options, post-compression options
+│       ├── hardware.js                # GPU/encoder info display and probe_hardware action
+│       ├── updater.js                 # Updates screen: check()/get_latest_release_info, download/install/relaunch, menu badge
+│       ├── changelog.js               # Changelog & About pages rendering
+│       ├── lifetime.js                # Cumulative lifetime savings (localStorage)
+│       ├── logs.js                    # Collapsible/resizable log panel (collapsed by default)
+│       ├── prefs.js                   # Misc localStorage preferences (rename default, formats…)
+│       ├── semver.js                  # SemVer comparison helper
+│       ├── ui.js                      # Toasts and generic confirm dialog
+│       └── utils.js                   # Shared helpers (formatting, DOM)
 ├── src-tauri/                         # Tauri v2 Rust backend
-│   ├── Cargo.toml                     # Rust dependencies (tauri v2, dialog, opener, process, shell, updater, tokio, walkdir, trash)
+│   ├── Cargo.toml                     # Rust dependencies (tauri v2, dialog, opener, process, updater, tokio, walkdir, trash, reqwest[rustls] + rustls[ring])
 │   ├── build.rs                       # Tauri build script
-│   ├── tauri.conf.json                # Window (1400x900), NSIS currentUser bundle, sidecars, updater endpoint & pubkey
+│   ├── tauri.conf.json                # Window (1400x900, min 900x600), NSIS currentUser bundle, sidecars, updater endpoint & pubkey
 │   ├── capabilities/
-│   │   └── default.json               # Tauri v2 permissions (core, window progress/attention, dialog, opener, process, updater, shell)
+│   │   └── default.json               # Tauri v2 permissions (core, window progress/attention, dialog, opener, process, updater)
 │   ├── binaries/                      # Bundled Windows x64 sidecars (gitignored; auto-downloaded in CI)
 │   │   ├── ffmpeg-x86_64-pc-windows-msvc.exe
 │   │   └── ffprobe-x86_64-pc-windows-msvc.exe
 │   ├── icons/                         # Application icons (32x32.png, 128x128.png, 128x128@2x.png, icon.png, icon.ico)
 │   └── src/
 │       ├── main.rs                    # Binary entry point
-│       ├── lib.rs                     # Tauri builder, native menu (menu://action), get_app_info & probe_hardware commands, exit cleanup hook
-│       ├── state.rs                   # AppState (H.264/HEVC encoders, GPU/RTX info, scan_cancelled flag, set_prevent_sleep, active_processes mutex & cleanup)
+│       ├── lib.rs                     # Tauri builder, native menu built by `build_menu(language)` (menu://action) + `set_menu_language` command, get_app_info & probe_hardware (updates AppState), command registration, exit cleanup hook
+│       ├── state.rs                   # AppState (hardware: RwLock<HardwareInfo> with hardware_snapshot()/update_hardware(), scan_cancelled, set_prevent_sleep, active_processes with run_id & cleanup)
 │       ├── logger.rs                  # Emits server://log events to the frontend log panel
-│       ├── scanner.rs                 # Parallel multi-format scanner (.mp4/.mov/.mkv/.avi/.webm), scan://progress, cancel_scan, OneDrive Cloud-only, low-bitrate & AAC passthrough detection, Windows long-path (\\?\) + tests
-│       ├── compressor.rs              # RTX GPU & H.264/HEVC HW encoder probe (256x256), FFmpeg presets, audio passthrough (-c:a copy), metadata (-map_metadata 0) & timestamp preservation, stderr progress/speed/ETA parser, Smart Skip, cancellation + unit/E2E tests
-│       └── files.rs                   # Native folder dialog, multi-format Recycle Bin deletion (single/batch) + optional rename of _compressed.mp4 to <stem>.mp4 + tests
+│       ├── profile.rs                 # CompressionProfile (serde camelCase), strict validation, extraArgs tokenizer & guard-rails (no shell), build_ffmpeg_args_from_profile + tests
+│       ├── updates.rs                 # get_latest_release_info: reads GitHub releases latest.json (redirects, 10 s timeout) + tests
+│       ├── scanner.rs                 # Parallel multi-format scanner with extension filter, `extension` field, scan://progress, cancel_scan, OneDrive Cloud-only, low-bitrate & AAC passthrough detection, long paths + tests
+│       ├── compressor.rs              # GPU/HW encoder probe, legacy preset builder (tests only), start_compression(profile), preview_ffmpeg_command, early cancel registration (stop during ffprobe), output-collision check, progress/speed/ETA parser, Smart Skip, cancellation + unit/E2E tests
+│       ├── cutter.rs                  # Lossless cut (`-c copy`): probe_cut_video, snap_to_keyframe, suggest_cut_output, start_cut (cut://event, single active cut, temp file + non-overwriting `_cut` name), cancel_cut/cancel_active_cut + unit/E2E tests
+│       └── files.rs                   # Native folder dialog, Recycle Bin deletion (single/batch) + non-overwriting rename of _compressed.mp4 to <stem>.mp4 + tests
 ├── .gitignore                         # Excludes target/, node_modules/, binaries/*.exe, and *.key
-├── package.json                       # Root Vite + Tauri CLI, TNR test & clean scripts (test / test:tnr / test:rust / clean) & frontend dependencies
+├── package.json                       # Root Vite + Tauri CLI, TNR scripts (test / test:tnr [build + test:js + cargo --lib] / test:js / test:rust / clean) & frontend dependencies; version 3.0.0
 ├── vite.config.js                     # Vite bundler configuration (root: src, outDir: ../src-tauri/target/frontend-dist, port: 1420)
 ├── STACK.md                           # Tauri v2 + auto-update architecture specification
 ├── CHANGELOG.md                       # Chronological change history (source for latest changes)
@@ -128,10 +159,10 @@ See [CHANGELOG.md](./CHANGELOG.md) for the chronological history of changes.
 - **Cumulative Lifetime Compression History (`lifetimeCompressionStats`)**: Persisted in `localStorage` across sessions and displayed in `#statsCard` (`#lifetimeStatsBadge`) and `#aboutModal` (`#resetLifetimeStatsBtn`).
 - If `ffmpeg` fails, is stopped by the user, or the app closes, the active child process is terminated and `<stem>_compressed.tmp.mp4` is deleted immediately so partial files are never mistaken for completed compressions.
 
-### Native Menu & Top UI Navigation (`À propos` & `Changelog` Modals)
-- Both a native Windows Tauri menu (`Menu / Aide`) and a top UI navigation bar (`.top-menu-bar`) provide direct access to:
-  - **À propos (About)** (`#aboutModal`): displays version, GitHub link, stack, and live **Accélération Matérielle & GPU** details (`gpu_name`, `is_rtx`, H.264 & HEVC hardware encoders, and `#reprobeGpuBtn` calling `probe_hardware`).
-  - **Changelog** (`#changelogModal`): renders the project's `CHANGELOG.md` (embedded at compile time via `include_str!("../../CHANGELOG.md")`).
+### Native Menu & About / Changelog Screens
+- The native Windows Tauri menu (`Menu / Aide`) emits `menu://action` (`about`, `changelog`, `probe_gpu`) and the frontend navigates to the matching screen (`probe_gpu` → Paramètres + detection). The former top UI bar and modals are replaced by left-menu screens:
+  - **À propos**: version, description, stack, GitHub link, cumulative savings (GB, videos, % reduction).
+  - **Changelog**: renders the project's `CHANGELOG.md` (embedded at compile time via `include_str!("../../CHANGELOG.md")`).
 
 ### Safe Deletion via Windows Recycle Bin & Optional Original Filename Replacement
 - Single deletion and batch deletion strictly validate (`validate_video_for_deletion`) that:
@@ -139,20 +170,42 @@ See [CHANGELOG.md](./CHANGELOG.md) for the chronological history of changes.
   2. The file extension belongs to the allowed video formats (`.mp4`, `.mov`, `.mkv`, `.avi`, `.webm`, case-insensitive).
 - Files are never permanently unlinked; they are sent to the **Windows Recycle Bin** (`trash::delete` in Rust).
 - When `rename_compressed` is enabled (`true`), after `trash::delete` succeeds on the original video, `<stem>_compressed.mp4` is automatically renamed to `<stem>.mp4` (`rename_compressed_to_original` in `src-tauri/src/files.rs`) so directory filenames and shortcuts remain clean and consistent with the `.mp4` container.
-- In the frontend UI, the individual **"🗑️ Supprimer l'original"** button and the **"♻️ Supprimer les originaux"** batch modal filter only allow deleting originals that already have a `_compressed.mp4` file on disk.
+- In the frontend UI, the **"🗑️ Supprimer l'original"** row button and the **"♻️ Supprimer les originaux (n)"** batch button always open a confirmation `<dialog>` (`deleteDialog.js`) listing every file (name, full path, size), total GB, an ignored-files notice, and the rename checkbox. Initial focus is on **Annuler**. No code path calls `delete_file`/`delete_batch` without it. Only originals whose `_compressed.mp4` exists (status `done`) are eligible.
+- `rename_compressed_to_original` never overwrites: if `<stem>.mp4` already exists (e.g. `foo.mkv` + `foo.mp4`), the rename is skipped with a French warning appended to the response `message` (`renamed_to: null`) and the deletion stays `success`.
+- `start_compression` refuses (French error + `status:"error"`) when `<stem>_compressed.mp4` already exists and another video of the same folder shares the same base name (`check_output_collision`).
 
-### Frontend 2-Column Layout & Resizable Log Panel
-- The UI uses a flex 2-column layout (`.app-layout`):
-  - Left column (`.main-content`): directory picker, minimum size filter (`0`, `0.1`, `0.5`, `1` [default], `2`, `5` GB), summary stats card (video count, total GB, ~50% estimated savings), batch action bar, and video cards list.
-  - Right column (`#logPanel`): real-time server/FFmpeg log stream (capped at 500 DOM entries, auto-scrolling when at bottom, color-coded by `INFO`, `ERROR`, `PROGRESS`, `SUCCESS`), collapsible via `#logToggleBtn`, and horizontally resizable via `#logSplitter` (width persisted in `localStorage` under `logPanelWidth`).
+### Frontend v3 Layout (left menu, sticky zones, compact table)
+- Shell: left `<nav>` (**Compresser mes vidéos** → **Couper une vidéo** [badge Nouveau] → **Paramètres** → **Vérifier les mises à jour** [badge when an update exists] → separator → **Changelog** → **À propos**), central `<main>` showing one screen at a time (`router.js`), right log panel **collapsed by default** (`#logPanel`, width persisted under `logPanelWidth`). Bootstrap and the old top menu bar / About / Changelog / Batch-Delete modals were removed. The native menu (`menu://action`) now navigates to screens.
+- Screen *Compresser mes vidéos*: sticky zone 1 (directory + Parcourir + recents + **Scanner à nouveau**, min size, format chips `.mp4 .mkv .mov .avi .webm` with counts, "critères modifiés" hint), sticky zone 2 (videos found, total size, ~50 % potential saving), one-line list toolbar (select all / deselect / "☑ À compresser" / search / status filter / sort), compact `<table>` (Fichier · Taille · Statut · Actions; 8 states: todo, progress, done, warn, cloud, skipped, error, deleted) and a sticky bottom batch bar (**Profil** select + ⚙️, **Compresser la sélection (n)**, **Supprimer les originaux (n)**). Below 700 px height the sticky zones scroll with the page; below 1100 px widths rows/buttons compact.
+- RGAA / WCAG 2.1 AA: palette tokens in `style.css` (all text ≥ 4.5:1, controls ≥ 3:1), no information by colour alone (icon + text), visible 3 px focus, skip link, `aria-current`, labelled fields, `<table>` with caption/`th scope`, `role="status"`/`aria-live` counters, icon buttons with file-specific `aria-label`.
+- Scans are refused while a compression is running (video indexes would shift).
+
+### Compression Profiles (replace the old Rapide/Équilibré/Lent + codec selector)
+- Profiles are user-managed in **Paramètres** (no built-in/frozen profile). Stored in `localStorage`: `compressionProfiles` (`{version:1, profiles:[…]}`), `defaultProfileId`, `lastUsedProfileId`, `scanFormats`. First launch seeds *Rapide* (h264/480/CRF 28/fast), *Équilibré* (h264/1280/23/fast, default) and *Lent* (h264/origin/20/medium) as ordinary profiles (+ *Équilibré HEVC* if legacy `selectedVideoCodec` was `hevc`). The default profile and the last remaining profile cannot be deleted; names are unique (case-insensitive, ≤ 40 chars).
+- `CompressionProfile` (camelCase): `id`, `name`, `codec` (`h264|hevc`), `maxWidth` (`0|480|1280|1920`), `crf` (18–34), `preset` (`fast|medium|slow`), `audio` (`auto|aac128|aac192`), `encoder` (`auto|cpu`), `extraArgs` (≤ 500 chars). Validated strictly in Rust (`profile.rs`) — never trust the frontend.
+- FFmpeg mapping (`build_ffmpeg_args_from_profile`): `-vf scale='min(W,iw)':-2,format=yuv420p` (never upscales; `0` → `format=yuv420p`); software encoders use `-crf`, hardware encoders use `crf + 3` (NVENC `-cq`, QSV `-global_quality`, AMF `-qp_i/-qp_p`); presets fast/medium/slow → libx26x `fast/medium/slow`, NVENC `p4/p5/p6`, QSV `faster/medium/slow`, AMF `speed/balanced/quality`; HEVC adds `-tag:v hvc1`; `-hwaccel auto` only for NVENC; audio `auto` = `-c:a copy` when passthrough is possible else AAC 128k; `encoder: cpu` forces `libx264/libx265`; in `auto` mode a detected encoder that does not match the profile codec falls back to CPU. Always `-map_metadata 0 -pix_fmt yuv420p -movflags +faststart -progress pipe:2 -y`.
+- `extraArgs` (free arguments, v1 decision): tokenised with quotes **without any shell**, appended after generated args and before the output path. Rejected: input/output/process options (`-i -y -n -f -map -progress -filter_complex -passlogfile -report -protocol_whitelist…`), options already driven by the profile (`-vf -c:v -crf -preset -b:v -cq -tag:v -c:a -b:a -pix_fmt -movflags -hwaccel…`), tokens that look like paths/URLs/schemes/file names, control characters, orphan values.
+- **Same profile for the whole batch**: the selected profile is frozen when the batch starts (changing the selector mid-batch does not affect it). The legacy `build_ffmpeg_args_with_options` is kept for tests only (legacy +4/+3/+2 mapping, unbounded scale).
+- Cancellation: `start_compression` registers its entry in `active_processes` (with a `run_id`) before ffprobe, so `stop_compression` succeeds during the ffprobe phase and prevents ffmpeg from spawning; a stale run can no longer remove a newer run's entry.
+
+### GPU State & Updates Screen
+- `AppState.hardware` is a `RwLock<HardwareInfo>`; `probe_hardware` ("Détecter GPU RTX" in Paramètres) now updates it so subsequent compressions use the re-detected encoder (never hold the lock during encoding).
+- `get_latest_release_info` reads `https://github.com/lghio/lgo-video-shrinker/releases/latest/download/latest.json` (same endpoint as the updater) because `check()` returns `null` when up to date. The *Mises à jour* screen shows installed vs latest version, publication date, repo link, and Install & relaunch; the startup auto-check remains.
 
 ### Automatic Updates (Tauri v2 Target)
 - Configured via `tauri-plugin-updater` checking GitHub Releases (`latest.json`).
 - Update artifacts are cryptographically signed with a Minisign keypair (`pubkey` in `src-tauri/tauri.conf.json`, `TAURI_SIGNING_PRIVATE_KEY` in GitHub Secrets).
-- On startup, the app checks for updates in the background and displays a non-intrusive top banner when a new version is available, supporting one-click download, install, and relaunch (`@tauri-apps/plugin-process`).
+- On startup, the app checks for updates in the background; the result appears as a badge on the **Vérifier les mises à jour** menu entry and a toast, with one-click download, install, and relaunch from that screen (`@tauri-apps/plugin-process`).
+
+### Lossless Video Cut (screen "Couper une vidéo")
+- Backend `src-tauri/src/cutter.rs`. FFmpeg args (`build_cut_args`): `-ss <start>` **before** `-i` (fast seek), `-t <end-start>`, `-map 0:v -map 0:a?` (+ `-map 0:s?` for mkv/webm), `-c copy -map_metadata 0 -avoid_negative_ts make_zero`, `-movflags +faststart` for mp4/mov, `-progress pipe:2`. No re-encoding: the start snaps back to the previous keyframe (`snap_to_keyframe` reads packets with `ffprobe -read_intervals` over the 60 s before the start and reports the real start in the UI); the end is packet-accurate.
+- Output: same folder (or chosen folder) and same extension, `<stem>_cut.<ext>` → `_cut (2)`… (`unique_cut_path`, never overwrites; recomputed right before the final rename since Windows `rename` would overwrite). Written as `<name>_cut.tmp.<ext>` first; removed on cancel/error/app close (`cancel_active_cut` called from the window-close hook). One cut at a time (static `ACTIVE` guard, not part of `AppState`).
+- Minimum kept duration 0.5 s (`MIN_KEPT_SECONDS` in `cutMath.js`, checked again in `start_cut`).
+- Preview uses the Tauri asset protocol (`protocol-asset` feature + `app.security.assetProtocol.enable`, empty static scope): `probe_cut_video` allows only the opened file via `asset_protocol_scope().allow_file`. If WebView2 cannot decode the file (mkv/avi/HEVC…), the screen shows a notice and stays usable through the time fields.
+- "Send original to Recycle Bin" is optional (unchecked by default) and reuses `delete_file` after a successful cut.
 
 ### Systematic Non-Regression Testing (TNR Gates)
-- `npm test` (`npm run test:tnr` in `package.json`) chains the Vite frontend build (`npm run build`) and the full Rust library unit & E2E test suite (`cargo test --manifest-path src-tauri/Cargo.toml --lib`, 36 tests covering Windows long paths, `*_compressed.mp4` exclusion, multi-format scanning, parallel `ffprobe` & cancellation, OneDrive Cloud-only detection, low-bitrate & Smart Skip anti-inflation, Smart Audio Passthrough `-c:a copy`, file timestamp & `-map_metadata 0` preservation, FFmpeg H.264/HEVC presets, `speed=` & ETA parsing, Windows sleep prevention, GPU/RTX NVENC hardware probing, synthetic video E2E compression on `libx264`, `h264_nvenc`, and `hevc_nvenc` (`hvc1`), and Recycle Bin deletion/renaming).
+- `npm test` (`npm run test:tnr` in `package.json`) chains the Vite frontend build (`npm run build`), the JS tests (`npm run test:js`, `node --test tests/`, 30 tests, all passing) and the full Rust library unit & E2E test suite (`cargo test --manifest-path src-tauri/Cargo.toml --lib`, 88 tests covering lossless cut (args, keyframe parsing, non-overwriting names, E2E), Windows long paths, `*_compressed.mp4` exclusion, multi-format scanning & extension filter, parallel `ffprobe` & cancellation, OneDrive Cloud-only detection, low-bitrate & Smart Skip anti-inflation, Smart Audio Passthrough, timestamp & `-map_metadata 0` preservation, profile → FFmpeg mapping (codec × encoder × preset), profile & `extraArgs` validation, command preview, speed/ETA parsing, sleep prevention, GPU/RTX probing & re-detection, cancellation during ffprobe, output collision & non-overwriting rename, `latest.json` parsing, synthetic video E2E compression on `libx264`, `h264_nvenc`, `hevc_nvenc` (`hvc1`), and Recycle Bin deletion/renaming).
 - `scripts/release.ps1` enforces a clean Git working tree, verifies the target tag does not exist, and executes the full TNR gate before modifying any version files or creating a release tag.
 - `.github/workflows/release.yml` runs the full TNR suite on `windows-latest` right after downloading the static `ffmpeg`/`ffprobe` sidecars and before building/publishing the NSIS installer and `latest.json`.
 
@@ -161,17 +214,25 @@ See [CHANGELOG.md](./CHANGELOG.md) for the chronological history of changes.
 | Feature | Tauri v2 Command / Event (`src-tauri/`) |
 |---|---|
 | App, GPU & Changelog info | `invoke('get_app_info')` $\rightarrow$ `{ version, hw_encoder, hw_encoder_hevc, gpu_name, is_rtx, default_directory, changelog_markdown }` |
-| Re-probe GPU & HW encoders | `invoke('probe_hardware')` $\rightarrow$ `AppInfoResponse` |
+| Re-probe GPU & HW encoders | `invoke('probe_hardware')` $\rightarrow$ `AppInfoResponse` (also updates `AppState.hardware`) |
+| Latest published release | `invoke('get_latest_release_info')` $\rightarrow$ `{ version, pub_date, notes }` |
 | Choose folder | `invoke('browse_directory')` / `@tauri-apps/plugin-dialog` `open({ directory: true })` |
-| Scan directory (parallel) | `invoke('scan_videos', { directory, minSizeGb })` + `listen('scan://progress')` |
+| Scan directory (parallel) | `invoke('scan_videos', { directory, minSizeGb, extensions })` + `listen('scan://progress')` (videos carry `extension`) |
 | Cancel active scan | `invoke('cancel_scan')` |
-| Start compression (H.264 / HEVC) | `invoke('start_compression', { videoIndex, inputPath, quality, codec })` + `listen('compression://event')` |
+| Start compression | `invoke('start_compression', { videoIndex, inputPath, profile })` + `listen('compression://event')` |
+| Preview FFmpeg command | `invoke('preview_ffmpeg_command', { profile })` $\rightarrow$ `string` (also validates `extraArgs`) |
 | Stop compression | `invoke('stop_compression', { videoIndex })` |
 | Cleanup all compressions | `invoke('cleanup_all_compressions')` |
 | Delete single original | `invoke('delete_file', { filePath, renameCompressed })` |
 | Delete batch originals | `invoke('delete_batch', { filePaths, renameCompressed })` |
 | Reveal in Explorer | `invoke('open_folder', { filePath })` |
 | Play in default player | `invoke('play_video', { filePath })` |
+| Probe a video for cutting | `invoke('probe_cut_video', { filePath })` $\rightarrow$ `{ path, file_name, extension, duration, width, height, fps, video_codec, audio_codec, size_bytes, default_output }` |
+| Real start of a cut (keyframe) | `invoke('snap_to_keyframe', { filePath, time })` $\rightarrow$ `number` (seconds) |
+| Output path for a folder | `invoke('suggest_cut_output', { filePath, outputDir })` $\rightarrow$ `string` |
+| Lossless cut | `invoke('start_cut', { filePath, start, end, outputDir })` $\rightarrow$ `{ status, output_path, output_size_bytes, output_duration, elapsed_seconds }` + `listen('cut://event')` (`started` \| `progress` \| `done` \| `cancelled` \| `error`) |
+| Cancel cut | `invoke('cancel_cut')` |
+| Native menu language | `invoke('set_menu_language', { language })` (`"en"` \| `"fr"`; rebuilds the native menu) |
 | Real-time logs | `listen('server://log')` |
 | Native menu actions | `listen('menu://action')` (`"about"` \| `"changelog"` \| `"probe_gpu"`) |
 
@@ -184,10 +245,11 @@ npm run tauri dev
 # Build frontend bundle only
 npm run build
 
-# Run full TNR suite (Vite frontend build + Rust unit & E2E tests)
+# Run full TNR suite (Vite frontend build + JS tests + Rust unit & E2E tests)
 npm test
 
-# Type-check and test Rust backend only
+# JS tests only / Rust backend only
+npm run test:js
 cargo check --manifest-path src-tauri/Cargo.toml
 npm run test:rust
 
@@ -206,17 +268,19 @@ npm run release -- -Version 1.0.1 -Watch
 - Recursive multi-format video directory scanning (`.mp4`, `.mov`, `.mkv`, `.avi`, `.webm`) with parallel `ffprobe` worker pool (`MAX_SCAN_WORKERS = 6`), live progress bar (`scan://progress`), scan cancellation (`cancel_scan`), minimum size filtering (`Toutes les vidéos`, `≥ 100 MB`, `≥ 500 MB`, `≥ 1 GB`, `≥ 2 GB`, `≥ 5 GB`), and descending size sort.
 - Detection of OneDrive Cloud-only placeholders (`FILE_ATTRIBUTE_OFFLINE`, `FILE_ATTRIBUTE_RECALL_ON_OPEN`, `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`) without triggering forced cloud downloads during scan, plus low-bitrate warning badges (`⚠️ Déjà optimisé (bitrate bas)`).
 - Instant client-side search, status filter (`Toutes`, `À compresser uniquement`, `Déjà compressées`), and multi-criteria sorting (`Taille`, `Durée`, `Bitrate`, `Nom`).
-- Persistence of the last scanned directory, up to 5 recent folders (quick-select chips + `<datalist>`), minimum size filter, and selected codec in `localStorage`, plus smart default directory fallback (`%USERPROFILE%\Videos`) and folder/video Drag & Drop onto the window.
+- Persistence of the last scanned directory, up to 5 recent folders (quick-select chips + `<datalist>`), minimum size filter, selected scan formats, and compression profiles in `localStorage`, plus smart default directory fallback (`%USERPROFILE%\Videos`) and folder/video Drag & Drop onto the window.
 - Automatic exclusion of `*_compressed.mp4` and `*.tmp.mp4` artifacts from standalone scan results, with automatic detection of existing `<stem>_compressed.mp4` counterparts (pre-unchecks already compressed videos and displays existing compressed size in GB and `%` reduction).
 - Video metadata extraction via `ffprobe` (file size in GB, duration, resolution `WxH`, bitrate in Mbps).
-- Hardware-accelerated H.264 (`h264_nvenc`, `h264_qsv`, `h264_amf`, or CPU `libx264`) and H.265/HEVC (`hevc_nvenc`, `hevc_qsv`, `hevc_amf`, or CPU `libx265` with `-tag:v hvc1`) compression with 3 quality presets (`Rapide`, `Équilibré`, `Lent`) per card and a global batch quality selector in `#batchActions`.
-- Single-video and sequential batch compression with real-time progress bars, Windows taskbar progress indicator (`getCurrentWindow().setProgressBar`) & batch completion notification (`requestUserAttention` + desktop `Notification`), encoding speed (`x2.4`), per-video & batch ETA, Smart Audio Passthrough (`-c:a copy` when source audio is AAC $\le 2$ ch $\le 128\text{ kbps}$), container metadata (`-map_metadata 0`) & original file timestamp (`mtime`/creation) preservation, Smart Skip anti-inflation protection (`skipped_no_gain`), Windows sleep prevention (`SetThreadExecutionState`), consolidated end-of-batch summary banner, cumulative lifetime space savings counter (`localStorage`), and cancellation support.
-- Direct actions per video card to play the original or compressed video in VLC/default player and reveal the file in Windows Explorer.
-- Single and batch deletion of original video files (`.mp4`, `.mov`, `.mkv`, `.avi`, `.webm`) to the Windows Recycle Bin with confirmation modal, skipped-file protection for uncompressed videos, and optional automatic renaming of `<stem>_compressed.mp4` to `<stem>.mp4`.
-- Resizable, collapsible real-time server/FFmpeg log panel.
+- Hardware-accelerated H.264 (`h264_nvenc`, `h264_qsv`, `h264_amf`, or CPU `libx264`) and H.265/HEVC (`hevc_nvenc`, `hevc_qsv`, `hevc_amf`, or CPU `libx265` with `-tag:v hvc1`) compression driven by **user-defined compression profiles** (Paramètres), with one profile applied to the whole batch via the **Profil** selector in the batch bar.
+- Single-video and sequential batch compression with real-time progress bars, Windows taskbar progress indicator (`getCurrentWindow().setProgressBar`) & batch completion notification (`requestUserAttention` + desktop `Notification`), encoding speed (`x2.4`), per-video & batch ETA, Smart Audio Passthrough, container metadata (`-map_metadata 0`) & original file timestamp preservation, Smart Skip anti-inflation protection (`skipped_no_gain`), Windows sleep prevention (`SetThreadExecutionState`), consolidated end-of-batch summary banner, cumulative lifetime space savings counter (`localStorage`), and cancellation support (including during ffprobe).
+- Row actions to play the original or compressed video in the default player and reveal the file in Windows Explorer.
+- Single and batch deletion of original videos to the Windows Recycle Bin **only through the confirmation popup** listing the files, with skipped-file protection for uncompressed videos and optional non-overwriting renaming of `<stem>_compressed.mp4` to `<stem>.mp4`.
+- **Lossless cut** of a video (start/end on a timeline, no re-encoding, `_cut` output, optional Recycle Bin for the original).
+- Resizable, collapsible (collapsed by default) real-time server/FFmpeg log panel.
 
 ## Planned / next features
 
+- **Roadmap v3 ([PLAN/V3.md](./PLAN/V3.md)) — implemented in code (version `3.0.0`), pending manual acceptance in `tauri dev` and release**: left-menu UI & 5 screens, RGAA palette, compact table, sticky zones, compression profiles, deletion confirmation popup, format filter, updates/Changelog/About screens, GPU re-detection fix. Not yet validated against the real Tauri runtime: real Recycle Bin, native menu, drag & drop, taskbar, real update install, NVDA/keyboard audit.
 - **Roadmap v2 ([PLAN/v2.md](./PLAN/v2.md)) — 100% Completed (18/18 tasks)**:
   - **Phase 1 (`v1.1.0`) — Completed**: Exclude `*_compressed.mp4` from scan & show existing compressed size/savings (#4), persist last/recent scan directories & min size filter + Drag & Drop (#1), global batch quality selector (#2), and optional rename of `_compressed.mp4` to original filename after Recycle Bin deletion (#9).
   - **Phase 2 (`v1.2.0`) — Completed**: Client-side search/filter/sort (#3), encoding speed & ETA (#8), end-of-batch summary (#12), and Windows sleep prevention (#13).
@@ -226,7 +290,7 @@ npm run release -- -Version 1.0.1 -Watch
 
 ## Conventions techniques
 
-- **UI Language**: All user-facing labels, buttons, modals, alerts, and status messages are in **French**.
+- **UI Language (i18n)**: English is the default, French is selectable in Settings → Language (`localStorage` key `uiLanguage`, applied live without reload). Never hard-code user-facing text in JS: add a key `[EN, FR]` in `src/js/messages.js` and use `t()` / `tn()`; static HTML uses `data-i18n` (text), `data-i18n-html` (trusted HTML) and `data-i18n-attr="attr:key;…"`. Dynamic renderers register `onLanguageChange(...)` to re-render. Numbers/dates/percents go through `formatNumber` / `formatDate` / `formatPercent` (`utils.js`, locale-aware). Cancellation is detected via `error.cancelled`, never by message text. `tests/i18n.test.mjs` fails if a used key is missing or EN/FR placeholders differ. Not yet translated: messages produced by the Rust backend (still French) and the `CHANGELOG.md` content.
 - **Process Spawning on Windows**: Every `ffmpeg` or `ffprobe` subprocess must use `CREATE_NO_WINDOW` (`0x08000000`) on Windows so console windows never pop up over the GUI.
 - **File Safety**: Never use permanent file deletion (`os.remove` / `std::fs::remove_file`) on user source videos—always use the Windows Recycle Bin (`send2trash` / `trash::delete`). Temporary `.tmp.mp4` artifacts created by the app are the only files that may be directly removed on failure/cancellation.
 - **Secrets & Keys**: Never commit `.env` files, code-signing certificates, or Tauri updater private keys (`TAURI_SIGNING_PRIVATE_KEY`, `*.key`). Only the public updater key (`pubkey`) belongs in `tauri.conf.json`.

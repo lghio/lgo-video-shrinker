@@ -1,9 +1,10 @@
+use crate::compressor::GpuProbeInfo;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -38,16 +39,46 @@ pub fn set_prevent_sleep(prevent: bool) -> u32 {
 }
 
 pub struct ActiveCompression {
+    /// Identifiant unique de l'exécution de `start_compression` propriétaire de cette entrée
+    /// (évite qu'une ancienne exécution en fin de course retire l'entrée d'une exécution plus récente).
+    pub run_id: u64,
+    /// `None` tant que FFmpeg n'est pas lancé (phase ffprobe / préparation).
     pub pid: Option<u32>,
     pub temp_path: PathBuf,
     pub cancel_tx: Option<tokio::sync::oneshot::Sender<()>>,
 }
 
-pub struct AppState {
+static NEXT_RUN_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// Retourne un identifiant d'exécution unique.
+pub fn next_run_id() -> u64 {
+    NEXT_RUN_ID.fetch_add(1, Ordering::Relaxed)
+}
+
+/// Instantané des informations matérielles (GPU / encodeurs) détectées.
+/// Cloné depuis `AppState::hardware` pour ne jamais garder de verrou pendant un encodage.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HardwareInfo {
     pub hw_encoder: String,
     pub hw_encoder_hevc: String,
     pub gpu_name: Option<String>,
     pub is_rtx: bool,
+}
+
+impl From<&GpuProbeInfo> for HardwareInfo {
+    fn from(probe: &GpuProbeInfo) -> Self {
+        HardwareInfo {
+            hw_encoder: probe.hw_encoder.clone(),
+            hw_encoder_hevc: probe.hw_encoder_hevc.clone(),
+            gpu_name: probe.gpu_name.clone(),
+            is_rtx: probe.is_rtx,
+        }
+    }
+}
+
+pub struct AppState {
+    /// Encodeurs / GPU détectés ; modifiable après une re-détection (`probe_hardware`).
+    pub hardware: RwLock<HardwareInfo>,
     pub ffmpeg_path: PathBuf,
     pub ffprobe_path: PathBuf,
     pub default_directory: String,
@@ -67,6 +98,22 @@ pub struct AppInfoResponse {
 }
 
 impl AppState {
+    /// Retourne une copie des informations matérielles courantes (verrou relâché immédiatement).
+    pub fn hardware_snapshot(&self) -> HardwareInfo {
+        self.hardware
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// Remplace les informations matérielles (utilisé après une re-détection).
+    pub fn update_hardware(&self, info: HardwareInfo) {
+        *self
+            .hardware
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = info;
+    }
+
     pub fn cleanup_all(&self) {
         self.scan_cancelled.store(true, Ordering::SeqCst);
         if let Ok(mut map) = self.active_processes.lock() {

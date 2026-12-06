@@ -1,16 +1,21 @@
 use crate::logger::{log_error, log_info, log_progress, log_success};
+use crate::profile::{
+    build_ffmpeg_args_from_profile, format_command_preview, resolve_encoder, CompressionProfile,
+};
 use crate::scanner::{
     can_passthrough_audio, extract_metadata_from_probe, get_file_size_gb, get_video_info,
-    normalize_path, round_2,
+    is_supported_video_extension, normalize_path, round_2,
 };
 use crate::state::{
-    kill_process_tree, set_prevent_sleep, ActiveCompression, AppState, CREATE_NO_WINDOW,
+    kill_process_tree, next_run_id, set_prevent_sleep, ActiveCompression, AppState,
+    HardwareInfo, CREATE_NO_WINDOW,
 };
 use regex::Regex;
 use serde::Serialize;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 use tauri::{AppHandle, Emitter, State};
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -240,6 +245,12 @@ pub fn detect_gpu_info(ffmpeg_path: &Path) -> GpuProbeInfo {
     probe_gpu_and_encoder(ffmpeg_path)
 }
 
+/// Construit la liste d'arguments FFmpeg « legacy » à partir des anciens niveaux `low` / `medium` / `high`
+/// (conservée pour compatibilité et pour les tests/E2E existants ; `start_compression` utilise désormais
+/// `profile::build_ffmpeg_args_from_profile`).
+/// Écarts volontaires avec les profils v3 : mise à l'échelle sans plafond `min(W,iw)` et écarts de qualité
+/// matérielle historiques (+4/+3/+2 au lieu de `crf + 3`).
+///
 /// Construit la liste d'arguments FFmpeg avec moteur NVENC avancé (RTX / NVIDIA) ou QSV/AMF/CPU
 /// pour H.264 (`h264_nvenc`, `h264_qsv`, `h264_amf`, `libx264`) et H.265/HEVC (`hevc_nvenc`, `hevc_qsv`, `hevc_amf`, `libx265`),
 /// avec option de copie directe du flux audio (`copy_audio = true` -> `-c:a copy`) et préservation des métadonnées (`-map_metadata 0`).
@@ -604,31 +615,297 @@ fn emit_compression_event(app: &AppHandle, payload: CompressionEventPayload) {
     let _ = app.emit("compression://event", payload);
 }
 
+/// Journalise une erreur, émet `status: "error"` et renvoie le message (pour `Err(...)`).
+fn emit_compression_error(app: &AppHandle, video_index: usize, msg: String) -> String {
+    log_error(app, format!("[ERROR] {}", msg));
+    emit_compression_event(
+        app,
+        CompressionEventPayload {
+            video_index,
+            status: "error".to_string(),
+            progress: None,
+            current_time: None,
+            total_duration: None,
+            speed: None,
+            eta_seconds: None,
+            output_path: None,
+            original_size_gb: None,
+            compressed_size_gb: None,
+            reduction_percent: None,
+            processing_time: None,
+            message: Some(msg.clone()),
+        },
+    );
+    msg
+}
+
+/// Aperçu de la commande FFmpeg d'un profil (dialogue « Profil » des Paramètres).
+/// Utilise exactement la même construction que `start_compression`, avec l'entrée fictive
+/// `entrée.mp4` et la sortie `entrée_compressed.mp4`, l'encodeur résolu selon le matériel détecté
+/// et `copy_audio = true` (audio `auto`). Le nom du profil n'est pas exigé (saisie en cours).
+#[tauri::command]
+pub fn preview_ffmpeg_command(
+    state: State<'_, AppState>,
+    profile: CompressionProfile,
+) -> Result<String, String> {
+    preview_command_for_profile(&profile, &state.hardware_snapshot())
+}
+
+pub fn preview_command_for_profile(
+    profile: &CompressionProfile,
+    hw: &HardwareInfo,
+) -> Result<String, String> {
+    profile.validate_settings()?;
+    let hw_for_codec = if profile.is_hevc() {
+        &hw.hw_encoder_hevc
+    } else {
+        &hw.hw_encoder
+    };
+    let (args, _, _) = build_ffmpeg_args_from_profile(
+        "entrée.mp4",
+        "entrée_compressed.mp4",
+        profile,
+        hw_for_codec,
+        true,
+    )?;
+    Ok(format_command_preview(&args))
+}
+
+pub type ActiveCompressionMap = Arc<Mutex<HashMap<usize, ActiveCompression>>>;
+
+fn lock_active(map: &ActiveCompressionMap) -> std::sync::MutexGuard<'_, HashMap<usize, ActiveCompression>> {
+    map.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Entrée de `active_processes` posée dès le début de `start_compression` (avant ffprobe).
+/// Libérée explicitement via `release()` ou automatiquement au `Drop` (tous les chemins de sortie).
+pub struct CompressionRegistration {
+    map: ActiveCompressionMap,
+    video_index: usize,
+    run_id: u64,
+    released: bool,
+}
+
+impl CompressionRegistration {
+    /// Enregistre la compression `video_index` (pid inconnu pour l'instant) et renvoie le récepteur
+    /// d'annulation. Refuse un doublon pour le même index ou une autre compression qui écrirait
+    /// vers le même fichier temporaire.
+    pub fn register(
+        map: &ActiveCompressionMap,
+        video_index: usize,
+        temp_path: PathBuf,
+    ) -> Result<(Self, tokio::sync::oneshot::Receiver<()>), String> {
+        let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel::<()>();
+        let run_id = next_run_id();
+        {
+            let mut guard = lock_active(map);
+            if guard.contains_key(&video_index) {
+                return Err("Une compression est déjà en cours pour cette vidéo.".to_string());
+            }
+            if guard.values().any(|a| a.temp_path == temp_path) {
+                return Err(format!(
+                    "Une autre compression écrit déjà vers le même fichier de sortie (« {} »). Attendez sa fin ou renommez l'un des fichiers.",
+                    temp_path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_default()
+                ));
+            }
+            guard.insert(
+                video_index,
+                ActiveCompression {
+                    run_id,
+                    pid: None,
+                    temp_path,
+                    cancel_tx: Some(cancel_tx),
+                },
+            );
+            set_prevent_sleep(true);
+        }
+        Ok((
+            CompressionRegistration {
+                map: map.clone(),
+                video_index,
+                run_id,
+                released: false,
+            },
+            cancel_rx,
+        ))
+    }
+
+    /// Vrai tant que l'entrée n'a été retirée ni par `stop_compression` ni par un nettoyage global.
+    pub fn is_active(&self) -> bool {
+        lock_active(&self.map)
+            .get(&self.video_index)
+            .map_or(false, |a| a.run_id == self.run_id)
+    }
+
+    /// Renseigne le PID FFmpeg dans l'entrée (verrou court). Faux si l'entrée a disparu.
+    pub fn attach_pid(&self, pid: Option<u32>) -> bool {
+        match lock_active(&self.map).get_mut(&self.video_index) {
+            Some(a) if a.run_id == self.run_id => {
+                a.pid = pid;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Retire l'entrée si elle appartient encore à cette exécution.
+    /// Retourne `true` si elle avait déjà été retirée de l'extérieur (arrêt / nettoyage).
+    pub fn release(&mut self) -> bool {
+        if self.released {
+            return false;
+        }
+        self.released = true;
+        let mut guard = lock_active(&self.map);
+        let removed_externally = match guard.get(&self.video_index) {
+            Some(a) if a.run_id == self.run_id => {
+                guard.remove(&self.video_index);
+                false
+            }
+            _ => true,
+        };
+        if guard.is_empty() {
+            set_prevent_sleep(false);
+        }
+        removed_externally
+    }
+}
+
+impl Drop for CompressionRegistration {
+    fn drop(&mut self) {
+        self.release();
+    }
+}
+
+/// Vrai si un arrêt a été demandé (entrée retirée ou signal reçu) avant le lancement de FFmpeg.
+pub fn cancel_requested_before_spawn(
+    registration: &CompressionRegistration,
+    cancel_rx: &mut tokio::sync::oneshot::Receiver<()>,
+) -> bool {
+    use tokio::sync::oneshot::error::TryRecvError;
+    if !registration.is_active() {
+        return true;
+    }
+    !matches!(cancel_rx.try_recv(), Err(TryRecvError::Empty))
+}
+
+/// Termine proprement une compression annulée avant (ou pile au) lancement de FFmpeg :
+/// aucun fichier conservé, événement `status: "cancelled"`.
+fn finish_cancelled_before_spawn(
+    app: &AppHandle,
+    video_index: usize,
+    temp_path: &Path,
+) -> Result<(), String> {
+    if temp_path.exists() {
+        let _ = std::fs::remove_file(temp_path);
+    }
+    log_info(
+        app,
+        format!(
+            "[INFO] Compression annulée avant le lancement de FFmpeg (vidéo #{})",
+            video_index
+        ),
+    );
+    emit_compression_event(
+        app,
+        CompressionEventPayload {
+            video_index,
+            status: "cancelled".to_string(),
+            progress: None,
+            current_time: None,
+            total_duration: None,
+            speed: None,
+            eta_seconds: None,
+            output_path: None,
+            original_size_gb: None,
+            compressed_size_gb: None,
+            reduction_percent: None,
+            processing_time: None,
+            message: Some("Compression annulée".to_string()),
+        },
+    );
+    Ok(())
+}
+
+/// Refuse d'écraser la sortie `<stem>_compressed.mp4` d'une autre source : si un autre fichier vidéo
+/// du même dossier porte le même nom de base (insensible à la casse, ex. `foo.mkv` + `foo.mp4`) ET
+/// que la sortie existe déjà, on ne peut pas prouver qu'elle appartient à `input`.
+/// Le recalcul d'une source unique (aucun homonyme) reste autorisé et remplace la sortie.
+pub fn check_output_collision(input: &Path, output: &Path) -> Result<(), String> {
+    if !output.exists() {
+        return Ok(());
+    }
+    let parent = match input.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    let input_name = input
+        .file_name()
+        .map(|n| n.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    let input_stem = input
+        .file_stem()
+        .map(|n| n.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+
+    let entries = match std::fs::read_dir(parent) {
+        Ok(entries) => entries,
+        Err(_) => return Ok(()),
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let lower = name.to_lowercase();
+        if lower == input_name || !is_supported_video_extension(&name) {
+            continue;
+        }
+        let stem = Path::new(&lower)
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
+        if stem == input_stem {
+            let output_name = output
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
+            let input_display = input
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
+            return Err(format!(
+                "Impossible de compresser « {} » : le fichier « {} » du même dossier porte le même nom et produirait aussi « {} », qui existe déjà (il pourrait appartenir à « {} »). Renommez ou déplacez l'un des deux fichiers, ou supprimez la version compressée existante.",
+                input_display, name, output_name, name
+            ));
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn start_compression(
     app: AppHandle,
     state: State<'_, AppState>,
     video_index: usize,
     input_path: String,
-    quality: String,
-    codec: Option<String>,
+    profile: CompressionProfile,
 ) -> Result<(), String> {
     let normalized_input = normalize_path(&input_path);
-    let requested_codec = codec
-        .as_deref()
-        .map(|s| s.trim().to_lowercase())
-        .unwrap_or_else(|| "h264".to_string());
-    let use_hevc = matches!(requested_codec.as_str(), "hevc" | "h265");
 
     log_info(
         &app,
         format!(
-            "[DEBUG] Compression demandée pour: {} (qualité: {}, codec: {})",
+            "[DEBUG] Compression demandée pour: {} (profil: {}, codec: {})",
             normalized_input,
-            quality,
-            if use_hevc { "hevc" } else { "h264" }
+            profile.name.trim(),
+            profile.codec
         ),
     );
+
+    if let Err(msg) = profile.validate() {
+        return Err(emit_compression_error(&app, video_index, msg));
+    }
+    let use_hevc = profile.is_hevc();
 
     if normalized_input.is_empty() || !Path::new(&normalized_input).exists() {
         let msg = "Fichier introuvable".to_string();
@@ -666,11 +943,30 @@ pub async fn start_compression(
     let output_path = output_path_buf.to_string_lossy().to_string();
     let temp_path = temp_path_buf.to_string_lossy().to_string();
 
-    let encoder = if use_hevc {
-        state.hw_encoder_hevc.clone()
-    } else {
-        state.hw_encoder.clone()
+    // Ne jamais écraser silencieusement la sortie `_compressed.mp4` d'une autre source
+    // (ex. `foo.mkv` et `foo.mp4` produisent tous deux `foo_compressed.mp4`).
+    if let Err(msg) = check_output_collision(&path_obj, &output_path_buf) {
+        return Err(emit_compression_error(&app, video_index, msg));
+    }
+
+    // Enregistre la compression dès maintenant (avant ffprobe) : `stop_compression` peut ainsi
+    // l'annuler pendant la phase de préparation, avant que FFmpeg ne soit lancé.
+    let (mut registration, mut cancel_rx) = match CompressionRegistration::register(
+        &state.active_processes,
+        video_index,
+        temp_path_buf.clone(),
+    ) {
+        Ok(pair) => pair,
+        Err(msg) => {
+            log_error(&app, format!("[ERROR] {}", msg));
+            return Err(msg);
+        }
     };
+
+    // Instantané matériel cloné : aucun verrou n'est conservé pendant l'encodage
+    // (une re-détection via `probe_hardware` s'applique à la compression suivante).
+    let hw = state.hardware_snapshot();
+    let encoder = resolve_encoder(&profile, &hw);
     let ffmpeg_path = state.ffmpeg_path.clone();
     let ffprobe_path = state.ffprobe_path.clone();
 
@@ -678,18 +974,34 @@ pub async fn start_compression(
     let info = tokio::task::spawn_blocking(move || get_video_info(&ffprobe_path, &probe_input))
         .await
         .unwrap_or(serde_json::Value::Null);
+
+    // Arrêt demandé pendant ffprobe : ne pas lancer FFmpeg.
+    if cancel_requested_before_spawn(&registration, &mut cancel_rx) {
+        registration.release();
+        return finish_cancelled_before_spawn(&app, video_index, &temp_path_buf);
+    }
+
     let (duration_opt, _, _) = extract_metadata_from_probe(&info);
     let total_duration = duration_opt.unwrap_or(0.0);
     let copy_audio = can_passthrough_audio(&info);
 
-    let (args, enc_preset, enc_quality) = build_ffmpeg_args_with_options(
+    let hw_for_codec = if use_hevc {
+        &hw.hw_encoder_hevc
+    } else {
+        &hw.hw_encoder
+    };
+    let (args, enc_preset, enc_quality) = match build_ffmpeg_args_from_profile(
         &normalized_input,
         &temp_path,
-        &quality,
-        &encoder,
+        &profile,
+        hw_for_codec,
         copy_audio,
-    );
+    ) {
+        Ok(built) => built,
+        Err(msg) => return Err(emit_compression_error(&app, video_index, msg)),
+    };
 
+    log_info(&app, format!("[INFO] {}", profile.log_summary(&encoder)));
     log_info(
         &app,
         format!(
@@ -697,14 +1009,23 @@ pub async fn start_compression(
             encoder, enc_preset, enc_quality
         ),
     );
-    if copy_audio {
+    if !profile.extra_args.trim().is_empty() {
+        log_info(
+            &app,
+            format!(
+                "[INFO] Arguments FFmpeg supplémentaires : {}",
+                profile.extra_args.trim()
+            ),
+        );
+    }
+    if copy_audio && profile.audio == "auto" {
         log_info(
             &app,
             "[INFO] Audio Passthrough actif (-c:a copy : piste AAC stéréo <= 128 kbps conservée sans ré-encodage)".to_string(),
         );
     }
     if encoder == "h264_nvenc" || encoder == "hevc_nvenc" {
-        let gpu_label = state.gpu_name.as_deref().unwrap_or("NVIDIA GPU");
+        let gpu_label = hw.gpu_name.as_deref().unwrap_or("NVIDIA GPU");
         log_info(
             &app,
             format!(
@@ -712,6 +1033,12 @@ pub async fn start_compression(
                 gpu_label, enc_preset, enc_quality
             ),
         );
+    }
+
+    // Dernier point de contrôle avant de lancer FFmpeg : pas d'événement « started » après un arrêt.
+    if cancel_requested_before_spawn(&registration, &mut cancel_rx) {
+        registration.release();
+        return finish_cancelled_before_spawn(&app, video_index, &temp_path_buf);
     }
 
     emit_compression_event(
@@ -742,11 +1069,13 @@ pub async fn start_compression(
     cmd.creation_flags(CREATE_NO_WINDOW);
 
     let start_instant = Instant::now();
-    let mut child = cmd.spawn().map_err(|e| {
-        let msg = format!("Impossible de lancer FFmpeg : {}", e);
-        log_error(&app, format!("[ERROR] {}", msg));
-        msg
-    })?;
+    let mut child = match cmd.spawn() {
+        Ok(child) => child,
+        Err(e) => {
+            let msg = format!("Impossible de lancer FFmpeg : {}", e);
+            return Err(emit_compression_error(&app, video_index, msg));
+        }
+    };
 
     let child_pid = child.id();
     log_info(
@@ -754,18 +1083,16 @@ pub async fn start_compression(
         format!("[DEBUG] Processus FFmpeg lancé, PID: {:?}", child_pid),
     );
 
-    let (cancel_tx, mut cancel_rx) = tokio::sync::oneshot::channel::<()>();
-
-    if let Ok(mut map) = state.active_processes.lock() {
-        map.insert(
-            video_index,
-            ActiveCompression {
-                pid: child_pid,
-                temp_path: temp_path_buf.clone(),
-                cancel_tx: Some(cancel_tx),
-            },
-        );
-        set_prevent_sleep(true);
+    // Renseigne le PID dans l'entrée existante. Si l'entrée a disparu entre-temps (arrêt demandé
+    // juste avant/pendant le lancement), FFmpeg est arrêté immédiatement et rien n'est conservé.
+    if !registration.attach_pid(child_pid) {
+        if let Some(pid) = child_pid {
+            kill_process_tree(pid);
+        }
+        let _ = child.kill().await;
+        let _ = child.wait().await;
+        registration.release();
+        return finish_cancelled_before_spawn(&app, video_index, &temp_path_buf);
     }
 
     let stderr = child.stderr.take();
@@ -854,16 +1181,8 @@ pub async fn start_compression(
 
     let _ = stderr_task.await;
 
-    // Retirer le processus de la table active
-    let was_removed_externally = if let Ok(mut map) = state.active_processes.lock() {
-        let removed = map.remove(&video_index).is_none();
-        if map.is_empty() {
-            set_prevent_sleep(false);
-        }
-        removed
-    } else {
-        false
-    };
+    // Retirer le processus de la table active (true si `stop_compression` / cleanup l'avait déjà retiré)
+    let was_removed_externally = registration.release();
 
     if cancelled || was_removed_externally {
         if temp_path_buf.exists() {
@@ -1104,32 +1423,43 @@ pub async fn start_compression(
     }
 }
 
+/// Arrête la compression `video_index` (y compris pendant la phase ffprobe, avant le lancement de
+/// FFmpeg) : retire l'entrée, signale l'annulation, tue le processus s'il existe et supprime le
+/// fichier temporaire. Retourne `false` s'il n'y avait aucune compression enregistrée.
+pub fn stop_active_compression(map: &ActiveCompressionMap, video_index: usize) -> bool {
+    let active_opt = {
+        let mut guard = lock_active(map);
+        let removed = guard.remove(&video_index);
+        if guard.is_empty() {
+            set_prevent_sleep(false);
+        }
+        removed
+    };
+
+    match active_opt {
+        Some(mut active) => {
+            if let Some(tx) = active.cancel_tx.take() {
+                let _ = tx.send(());
+            }
+            if let Some(pid) = active.pid {
+                kill_process_tree(pid);
+            }
+            if active.temp_path.exists() {
+                let _ = std::fs::remove_file(&active.temp_path);
+            }
+            true
+        }
+        None => false,
+    }
+}
+
 #[tauri::command]
 pub async fn stop_compression(
     app: AppHandle,
     state: State<'_, AppState>,
     video_index: usize,
 ) -> Result<StopResponse, String> {
-    let active_opt = if let Ok(mut map) = state.active_processes.lock() {
-        let removed = map.remove(&video_index);
-        if map.is_empty() {
-            set_prevent_sleep(false);
-        }
-        removed
-    } else {
-        None
-    };
-
-    if let Some(mut active) = active_opt {
-        if let Some(tx) = active.cancel_tx.take() {
-            let _ = tx.send(());
-        }
-        if let Some(pid) = active.pid {
-            kill_process_tree(pid);
-        }
-        if active.temp_path.exists() {
-            let _ = std::fs::remove_file(&active.temp_path);
-        }
+    if stop_active_compression(&state.active_processes, video_index) {
         log_info(
             &app,
             format!(
@@ -1860,6 +2190,7 @@ mod tests {
         map.insert(
             0usize,
             ActiveCompression {
+                run_id: 1,
                 pid: None,
                 temp_path: temp_mp4.clone(),
                 cancel_tx: Some(tx),
@@ -1867,10 +2198,12 @@ mod tests {
         );
 
         let state = AppState {
-            hw_encoder: "libx264".to_string(),
-            hw_encoder_hevc: "libx265".to_string(),
-            gpu_name: None,
-            is_rtx: false,
+            hardware: std::sync::RwLock::new(HardwareInfo {
+                hw_encoder: "libx264".to_string(),
+                hw_encoder_hevc: "libx265".to_string(),
+                gpu_name: None,
+                is_rtx: false,
+            }),
             ffmpeg_path: PathBuf::from("ffmpeg"),
             ffprobe_path: PathBuf::from("ffprobe"),
             default_directory: String::new(),
@@ -1885,5 +2218,351 @@ mod tests {
             "Temporary .tmp.mp4 file must be deleted on cleanup/cancellation"
         );
         assert!(state.active_processes.lock().unwrap().is_empty());
+    }
+
+    fn new_active_map() -> ActiveCompressionMap {
+        Arc::new(Mutex::new(HashMap::new()))
+    }
+
+    #[test]
+    fn test_stop_during_ffprobe_phase_succeeds_and_prevents_spawn() {
+        let map = new_active_map();
+        let dir = tempfile::tempdir().unwrap();
+        let temp = dir.path().join("clip_compressed.tmp.mp4");
+
+        // Début de start_compression : entrée posée AVANT ffprobe (pid inconnu)
+        let (mut registration, mut cancel_rx) =
+            CompressionRegistration::register(&map, 7, temp.clone()).unwrap();
+        assert!(registration.is_active());
+        assert!(!cancel_requested_before_spawn(&registration, &mut cancel_rx));
+
+        // stop_compression pendant ffprobe : doit réussir (avant : "Aucune compression active")
+        assert!(stop_active_compression(&map, 7));
+        assert!(map.lock().unwrap().is_empty());
+
+        // Les points de contrôle (après ffprobe / avant spawn) voient l'annulation
+        assert!(cancel_requested_before_spawn(&registration, &mut cancel_rx));
+        assert!(!registration.is_active());
+        // Pile au lancement : le PID ne peut plus être rattaché => le processus sera tué
+        assert!(!registration.attach_pid(Some(1234)));
+        // La fin de l'exécution sait que l'arrêt est externe
+        assert!(registration.release());
+        // Aucun fichier écrit
+        assert!(!temp.exists());
+
+        // Un second arrêt n'a plus rien à arrêter
+        assert!(!stop_active_compression(&map, 7));
+    }
+
+    #[test]
+    fn test_stop_removes_leftover_temp_file_and_signals_receiver() {
+        let map = new_active_map();
+        let dir = tempfile::tempdir().unwrap();
+        let temp = dir.path().join("clip_compressed.tmp.mp4");
+        std::fs::write(&temp, b"partial").unwrap();
+
+        let (registration, mut cancel_rx) =
+            CompressionRegistration::register(&map, 1, temp.clone()).unwrap();
+        assert!(stop_active_compression(&map, 1));
+        assert!(!temp.exists());
+        assert!(cancel_rx.try_recv().is_ok(), "signal d'annulation envoyé");
+        drop(registration);
+    }
+
+    #[test]
+    fn test_registration_pid_attach_release_and_drop() {
+        let map = new_active_map();
+        let temp = PathBuf::from("a_compressed.tmp.mp4");
+        let (mut registration, mut cancel_rx) =
+            CompressionRegistration::register(&map, 3, temp).unwrap();
+        assert!(registration.attach_pid(Some(42)));
+        assert_eq!(map.lock().unwrap().get(&3).unwrap().pid, Some(42));
+        assert!(!cancel_requested_before_spawn(&registration, &mut cancel_rx));
+        assert!(!registration.release(), "fin normale : pas d'arrêt externe");
+        assert!(map.lock().unwrap().is_empty());
+        assert!(!registration.release(), "release idempotent");
+
+        // Drop libère aussi l'entrée (chemins d'erreur / retours anticipés)
+        let (registration2, _rx2) =
+            CompressionRegistration::register(&map, 4, PathBuf::from("b.tmp.mp4")).unwrap();
+        assert_eq!(map.lock().unwrap().len(), 1);
+        drop(registration2);
+        assert!(map.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn test_registration_rejects_duplicates_and_shared_temp_file() {
+        let map = new_active_map();
+        let temp = PathBuf::from("foo_compressed.tmp.mp4");
+        let (_r1, _rx1) = CompressionRegistration::register(&map, 1, temp.clone()).unwrap();
+
+        let dup = CompressionRegistration::register(&map, 1, PathBuf::from("other.tmp.mp4"));
+        assert!(dup.err().unwrap().contains("déjà en cours"));
+
+        let same_temp = CompressionRegistration::register(&map, 2, temp);
+        assert!(same_temp.err().unwrap().contains("même fichier de sortie"));
+        assert_eq!(map.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn test_old_run_cannot_remove_newer_registration_after_stop_and_restart() {
+        let map = new_active_map();
+        let temp = PathBuf::from("foo_compressed.tmp.mp4");
+        let (mut old_run, _rx_old) = CompressionRegistration::register(&map, 5, temp.clone()).unwrap();
+        assert!(stop_active_compression(&map, 5));
+
+        // Relance immédiate de la même vidéo pendant que l'ancienne exécution se termine
+        let (new_run, _rx_new) = CompressionRegistration::register(&map, 5, temp).unwrap();
+        assert!(old_run.release(), "l'ancienne exécution voit un arrêt externe");
+        assert!(new_run.is_active(), "la nouvelle entrée est intacte");
+        assert_eq!(map.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn test_output_collision_foo_mkv_and_foo_mp4() {
+        let dir = tempfile::tempdir().unwrap();
+        let mkv = dir.path().join("foo.mkv");
+        let mp4 = dir.path().join("foo.mp4");
+        let out = dir.path().join("foo_compressed.mp4");
+        std::fs::write(&mkv, b"a").unwrap();
+        std::fs::write(&mp4, b"b").unwrap();
+
+        // Pas encore de sortie : aucune collision, le premier des deux peut être compressé
+        assert!(check_output_collision(&mkv, &out).is_ok());
+        assert!(check_output_collision(&mp4, &out).is_ok());
+
+        // Sortie existante d'origine incertaine : refus clair (dans les deux sens), fichier intact
+        std::fs::write(&out, b"existing-output").unwrap();
+        let err = check_output_collision(&mp4, &out).unwrap_err();
+        assert!(err.contains("foo.mkv") && err.contains("foo_compressed.mp4"), "{}", err);
+        assert!(check_output_collision(&mkv, &out).unwrap_err().contains("foo.mp4"));
+        // casse différente (Windows) : même fichier de sortie
+        std::fs::remove_file(&mp4).unwrap();
+        std::fs::write(dir.path().join("FOO.MOV"), b"c").unwrap();
+        assert!(check_output_collision(&mkv, &out).is_err());
+        assert_eq!(std::fs::read(&out).unwrap(), b"existing-output");
+    }
+
+    #[test]
+    fn test_output_collision_allows_legitimate_recompute_of_same_source() {
+        let dir = tempfile::tempdir().unwrap();
+        let mkv = dir.path().join("foo.mkv");
+        let out = dir.path().join("foo_compressed.mp4");
+        std::fs::write(&mkv, b"a").unwrap();
+        std::fs::write(&out, b"previous-output").unwrap();
+        // Seule source, sorties/fichiers temporaires et non-vidéos ignorés => recalcul autorisé
+        std::fs::write(dir.path().join("foo_compressed.tmp.mp4"), b"t").unwrap();
+        std::fs::write(dir.path().join("foo.txt"), b"t").unwrap();
+        std::fs::write(dir.path().join("foobar.mp4"), b"t").unwrap();
+        assert!(check_output_collision(&mkv, &out).is_ok());
+    }
+
+    fn test_state(hw_encoder: &str, hw_encoder_hevc: &str) -> AppState {
+        use std::collections::HashMap;
+        use std::sync::{Arc, Mutex, RwLock};
+        AppState {
+            hardware: RwLock::new(HardwareInfo {
+                hw_encoder: hw_encoder.to_string(),
+                hw_encoder_hevc: hw_encoder_hevc.to_string(),
+                gpu_name: None,
+                is_rtx: false,
+            }),
+            ffmpeg_path: PathBuf::from("ffmpeg"),
+            ffprobe_path: PathBuf::from("ffprobe"),
+            default_directory: String::new(),
+            active_processes: Arc::new(Mutex::new(HashMap::new())),
+            scan_cancelled: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        }
+    }
+
+    fn sample_profile(codec: &str) -> CompressionProfile {
+        CompressionProfile {
+            id: "p_t".to_string(),
+            name: "Test".to_string(),
+            codec: codec.to_string(),
+            max_width: 1280,
+            crf: 23,
+            preset: "fast".to_string(),
+            audio: "auto".to_string(),
+            encoder: "auto".to_string(),
+            extra_args: String::new(),
+        }
+    }
+
+    #[test]
+    fn test_hardware_redetection_is_taken_into_account() {
+        // Simule `probe_hardware` : l'AppState est mis à jour, et la résolution d'encodeur
+        // (celle de `start_compression`) lit la nouvelle valeur.
+        let state = test_state("libx264", "libx265");
+        let h264 = sample_profile("h264");
+        let hevc = sample_profile("hevc");
+        assert_eq!(resolve_encoder(&h264, &state.hardware_snapshot()), "libx264");
+        assert_eq!(resolve_encoder(&hevc, &state.hardware_snapshot()), "libx265");
+
+        // Un instantané pris avant la re-détection n'est pas affecté (aucun verrou conservé)
+        let before = state.hardware_snapshot();
+
+        let probe = GpuProbeInfo {
+            gpu_name: Some("NVIDIA GeForce RTX 4070".to_string()),
+            is_nvidia: true,
+            is_rtx: true,
+            hw_encoder: "h264_nvenc".to_string(),
+            hw_encoder_hevc: "hevc_nvenc".to_string(),
+            rtx_boost_enabled: true,
+        };
+        state.update_hardware(HardwareInfo::from(&probe));
+
+        let after = state.hardware_snapshot();
+        assert_eq!(before.hw_encoder, "libx264");
+        assert_eq!(after.hw_encoder, "h264_nvenc");
+        assert_eq!(after.hw_encoder_hevc, "hevc_nvenc");
+        assert_eq!(after.gpu_name.as_deref(), Some("NVIDIA GeForce RTX 4070"));
+        assert!(after.is_rtx);
+        assert_eq!(resolve_encoder(&h264, &after), "h264_nvenc");
+        assert_eq!(resolve_encoder(&hevc, &after), "hevc_nvenc");
+
+        // Les arguments construits pour la compression suivante utilisent le nouvel encodeur
+        let (args, _, _) =
+            build_ffmpeg_args_from_profile("in.mp4", "out.tmp.mp4", &h264, &after.hw_encoder, false)
+                .unwrap();
+        assert!(args.windows(2).any(|w| w == ["-c:v", "h264_nvenc"]));
+        assert!(args.contains(&"-hwaccel".to_string()));
+
+        // Re-détection vers CPU
+        state.update_hardware(HardwareInfo {
+            hw_encoder: "libx264".to_string(),
+            hw_encoder_hevc: "libx265".to_string(),
+            gpu_name: None,
+            is_rtx: false,
+        });
+        assert_eq!(resolve_encoder(&h264, &state.hardware_snapshot()), "libx264");
+    }
+
+    #[test]
+    fn test_e2e_profile_args_accepted_by_ffmpeg_cpu_with_extra_args() {
+        use crate::state::resolve_binary_path;
+        use tempfile::tempdir;
+
+        let ffmpeg_path = resolve_binary_path("ffmpeg");
+        if !ffmpeg_path.exists() {
+            return; // sidecar absent : test ignoré
+        }
+        let dir = tempdir().unwrap();
+        let input = dir.path().join("src.mp4");
+        let temp = dir.path().join("src_compressed.tmp.mp4");
+
+        let mut gen_cmd = Command::new(&ffmpeg_path);
+        gen_cmd.args([
+            "-f", "lavfi", "-i", "testsrc=duration=1.0:size=640x360:rate=24",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-y",
+            &input.to_string_lossy(),
+        ]);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            gen_cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        assert!(gen_cmd.output().unwrap().status.success());
+
+        // Largeur plafonnée à 480 sur une source 640x360 => 480x270 ; extraArgs valide `-r 12`
+        let mut p = sample_profile("h264");
+        p.max_width = 480;
+        p.encoder = "cpu".to_string();
+        p.extra_args = "-r 12 -metadata comment=\"Profil de test\"".to_string();
+        let (args, _, _) = build_ffmpeg_args_from_profile(
+            &input.to_string_lossy(),
+            &temp.to_string_lossy(),
+            &p,
+            "h264_nvenc",
+            false,
+        )
+        .unwrap();
+
+        let mut cmd = Command::new(&ffmpeg_path);
+        cmd.args(&args);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        let out = cmd.output().unwrap();
+        assert!(
+            out.status.success(),
+            "FFmpeg a refusé les arguments du profil : {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(temp.exists());
+        let probe = get_video_info(&crate::state::resolve_binary_path("ffprobe"), &temp.to_string_lossy());
+        let (_, res, _) = extract_metadata_from_probe(&probe);
+        assert_eq!(res.as_deref(), Some("480x270"));
+    }
+
+    #[test]
+    fn test_hardware_snapshot_does_not_hold_lock() {
+        let state = test_state("h264_qsv", "hevc_qsv");
+        let snapshot = state.hardware_snapshot();
+        // Si un verrou de lecture/écriture restait pris, cette écriture se bloquerait.
+        state.update_hardware(HardwareInfo {
+            hw_encoder: "libx264".to_string(),
+            ..snapshot.clone()
+        });
+        assert_eq!(snapshot.hw_encoder, "h264_qsv");
+        assert_eq!(state.hardware_snapshot().hw_encoder, "libx264");
+    }
+
+    #[test]
+    fn test_preview_ffmpeg_command_uses_fake_io_and_resolved_encoder() {
+        let state = test_state("h264_nvenc", "libx265");
+        let hw = state.hardware_snapshot();
+
+        let preview = preview_command_for_profile(&sample_profile("h264"), &hw).unwrap();
+        assert!(preview.starts_with("ffmpeg -hwaccel auto -i entrée.mp4"), "{}", preview);
+        assert!(preview.contains("-c:v h264_nvenc"));
+        assert!(preview.contains("-c:a copy"), "audio auto => copy dans l'aperçu");
+        assert!(preview.ends_with("entrée_compressed.mp4"));
+
+        let mut cpu = sample_profile("h264");
+        cpu.encoder = "cpu".to_string();
+        let preview_cpu = preview_command_for_profile(&cpu, &hw).unwrap();
+        assert!(preview_cpu.contains("-c:v libx264"));
+        assert!(!preview_cpu.contains("-hwaccel"));
+
+        let preview_hevc = preview_command_for_profile(&sample_profile("hevc"), &hw).unwrap();
+        assert!(preview_hevc.contains("-c:v libx265"));
+        assert!(preview_hevc.contains("-tag:v hvc1"));
+
+        // Cohérence aperçu / exécution : mêmes arguments que ceux de start_compression
+        let (real_args, _, _) = build_ffmpeg_args_from_profile(
+            "entrée.mp4",
+            "entrée_compressed.mp4",
+            &sample_profile("h264"),
+            &hw.hw_encoder,
+            true,
+        )
+        .unwrap();
+        assert_eq!(preview, format_command_preview(&real_args));
+    }
+
+    #[test]
+    fn test_preview_ffmpeg_command_rejects_invalid_profile_but_not_empty_name() {
+        let hw = test_state("libx264", "libx265").hardware_snapshot();
+
+        let mut unnamed = sample_profile("h264");
+        unnamed.name = String::new();
+        assert!(preview_command_for_profile(&unnamed, &hw).is_ok());
+
+        let mut bad_crf = sample_profile("h264");
+        bad_crf.crf = 5;
+        let err = preview_command_for_profile(&bad_crf, &hw).unwrap_err();
+        assert!(err.starts_with("Profil invalide : "), "{}", err);
+
+        let mut bad_extra = sample_profile("h264");
+        bad_extra.extra_args = "-vf scale=1:1".to_string();
+        assert!(preview_command_for_profile(&bad_extra, &hw).is_err());
+
+        let mut with_extra = sample_profile("h264");
+        with_extra.extra_args = "-r 30".to_string();
+        let preview = preview_command_for_profile(&with_extra, &hw).unwrap();
+        assert!(preview.ends_with("-r 30 entrée_compressed.mp4"), "{}", preview);
     }
 }

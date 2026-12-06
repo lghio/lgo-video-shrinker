@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette — Couper une vidéo (non fonctionnelle) — LGO Video Shrinker</title>
+<style>
+  :root {
+    --bg: #f3f5f9; --surface: #ffffff; --text: #1a2233; --muted: #475467;
+    --border: #667085; --border-soft: #d0d5dd;
+    --primary: #0b57d0; --primary-soft: #dbe7ff;
+    --success: #156f3a; --success-soft: #e3f5ea; --success-text: #0f5132;
+    --danger: #b3261e; --danger-soft: #fde8e6; --danger-text: #7a1712;
+    --warn-soft: #fff4d6; --warn-text: #6b4300;
+    --info-soft: #e7f0ff; --info-text: #0b3d91;
+    --sidebar: #14213d; --sidebar-muted: #c9d3ea;
+    --focus-light: #0b57d0; --focus-dark: #ffd54a;
+    --keep: #0b57d0;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; font-size: 15px; color: var(--text); background: var(--bg); }
+  :focus-visible { outline: 3px solid var(--focus-light); outline-offset: 2px; }
+  .sidebar :focus-visible { outline-color: var(--focus-dark); }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  [hidden] { display: none !important; }
+
+  .mock-banner { background: var(--warn-soft); color: var(--warn-text); border-bottom: 2px solid #b07400; padding: 6px 14px; font-size: 13px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .mock-banner button { font: inherit; font-size: 13px; padding: 2px 10px; border: 1px solid var(--warn-text); background: #fff; color: var(--warn-text); border-radius: 4px; cursor: pointer; }
+  .mock-banner button[aria-pressed="true"] { background: var(--warn-text); color: #fff; }
+
+  .app { display: grid; grid-template-columns: 248px 1fr; height: calc(100vh - 36px); }
+
+  .sidebar { background: var(--sidebar); color: #fff; display: flex; flex-direction: column; padding: 16px 12px; gap: 4px; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 4px 10px 14px; }
+  .brand .logo { font-size: 26px; }
+  .brand strong { font-size: 17px; display: block; line-height: 1.1; }
+  .brand small { color: var(--sidebar-muted); font-size: 12px; }
+  .nav-btn { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 11px 12px; min-height: 44px; border: 0; border-left: 4px solid transparent; border-radius: 6px; background: transparent; color: #fff; font: inherit; cursor: pointer; }
+  .nav-btn:hover { background: rgba(255,255,255,.12); }
+  .nav-btn[aria-current="page"] { background: var(--primary-soft); color: var(--sidebar); border-left-color: var(--primary); font-weight: 700; }
+  .nav-btn .new { margin-left: auto; background: var(--focus-dark); color: var(--sidebar); font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 10px; }
+  .nav-spacer { flex: 1; }
+  .nav-sep { border: 0; border-top: 1px solid rgba(255,255,255,.25); margin: 8px 4px; }
+
+  .main { overflow-y: auto; min-width: 0; padding: 20px 24px 28px; }
+  .wrap { max-width: 1000px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 16px; }
+  .zone { background: var(--surface); border: 1px solid var(--border-soft); border-radius: 10px; padding: 12px 16px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(16,24,40,.08); }
+  .zone-title { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 8px; }
+  .row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field > label { font-size: 13px; font-weight: 600; }
+  .grow { flex: 1; min-width: 220px; }
+  input[type=text] { font: inherit; min-height: 40px; padding: 6px 10px; border: 1.5px solid var(--border); border-radius: 6px; background: #fff; color: var(--text); }
+  input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 6px 16px; font: inherit; font-weight: 600; border-radius: 6px; border: 2px solid transparent; cursor: pointer; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover { background: #0a49ad; }
+  .btn-success { background: var(--success); color: #fff; }
+  .btn-success:hover { background: #0f5a2f; }
+  .btn-outline { background: #fff; color: var(--text); border-color: var(--border); }
+  .btn-outline:hover { background: var(--bg); }
+  .btn-lg { min-height: 46px; padding: 8px 24px; font-size: 16px; }
+  .btn-sm { min-height: 34px; padding: 3px 10px; font-size: 14px; }
+  .btn[disabled] { background: #e4e7ec; color: #475467; border-color: #98a2b3; cursor: not-allowed; }
+  kbd { font: 12px Consolas, monospace; background: #eef1f6; border: 1px solid var(--border-soft); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: var(--text); }
+
+  .player { border-radius: 10px; aspect-ratio: 16 / 7.2; display: grid; place-items: center; color: #cbd5e1; position: relative; overflow: hidden; background: linear-gradient(135deg, #0f172a, #1e293b 55%, #0f172a); }
+  .player .ph { text-align: center; }
+  .player .ph .big { font-size: 54px; display: block; }
+  .player .ph small { color: #94a3b8; }
+  .player .timecode { position: absolute; left: 12px; bottom: 10px; background: rgba(0,0,0,.7); color: #fff; font: 600 15px Consolas, monospace; padding: 3px 9px; border-radius: 5px; }
+  .player .badge-cut { position: absolute; right: 12px; top: 10px; background: var(--danger); color: #fff; font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 5px; }
+
+  .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .controls .sep { width: 1px; align-self: stretch; background: var(--border-soft); margin: 0 4px; }
+  .controls .spacer { flex: 1; }
+
+  .timeline { margin-top: 28px; }
+  .track { position: relative; height: 56px; background: #e4e7ec; border-radius: 8px; border: 1.5px solid var(--border); touch-action: none; user-select: none; }
+  .track .seg-cut { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(45deg, #d0d5dd, #d0d5dd 6px, #e4e7ec 6px, #e4e7ec 12px); }
+  .track .seg-keep { position: absolute; top: 0; bottom: 0; background: var(--primary-soft); border-top: 4px solid var(--keep); border-bottom: 4px solid var(--keep); }
+  .track .ticks { position: absolute; inset: auto 0 0 0; height: 10px; background: repeating-linear-gradient(90deg, #98a2b3 0 1px, transparent 1px 3.33%); pointer-events: none; }
+  .handle { position: absolute; top: -8px; bottom: -8px; width: 18px; margin-left: -9px; border-radius: 5px; background: var(--keep); border: 2px solid #fff; box-shadow: 0 0 0 1.5px var(--keep); cursor: ew-resize; display: grid; place-items: center; color: #fff; font-size: 12px; font-weight: 700; }
+  .handle.end { background: var(--danger); box-shadow: 0 0 0 1.5px var(--danger); }
+  .handle .lbl { position: absolute; top: -26px; left: 50%; transform: translateX(-50%); background: var(--text); color: #fff; font: 12px Consolas, monospace; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+  .playhead { position: absolute; top: -6px; bottom: -6px; width: 2px; margin-left: -1px; background: #111; pointer-events: none; }
+  .playhead::before { content: ""; position: absolute; top: -2px; left: -6px; border: 7px solid transparent; border-top-color: #111; border-bottom: 0; }
+  .axis { display: flex; justify-content: space-between; font: 12px Consolas, monospace; color: var(--muted); margin-top: 6px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 8px; }
+  .legend i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 5px; border: 1px solid var(--border); }
+  .legend .k { background: var(--primary-soft); border-color: var(--keep); }
+  .legend .c { background: repeating-linear-gradient(45deg, #d0d5dd, #d0d5dd 3px, #e4e7ec 3px, #e4e7ec 6px); }
+
+  .bounds { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+  @media (max-width: 900px) { .bounds { grid-template-columns: 1fr; } }
+  .bound { border: 1.5px solid var(--border-soft); border-radius: 8px; padding: 10px 12px; }
+  .bound h3 { margin: 0 0 6px; font-size: 14px; }
+  .bound.start { border-left: 5px solid var(--keep); }
+  .bound.end { border-left: 5px solid var(--danger); }
+  .bound.sum { border-left: 5px solid var(--success); background: var(--success-soft); }
+  .bound input[type=text] { width: 140px; font-family: Consolas, monospace; font-size: 16px; }
+  .bound .acts { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .sum .v { font-size: 24px; font-weight: 700; color: var(--success-text); }
+  .sum dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 14px; }
+  .sum dt { color: var(--muted); }
+  .sum dd { margin: 0; font-weight: 600; }
+
+  .notice { display: flex; gap: 10px; padding: 10px 14px; border-radius: 8px; background: var(--info-soft); color: var(--info-text); border: 1px solid #9db9ec; font-size: 14px; margin-bottom: 12px; }
+  .output-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  code { background: #eef1f6; padding: 2px 7px; border-radius: 5px; font-family: Consolas, monospace; word-break: break-all; }
+  .actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+  .check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; min-height: 36px; }
+
+  .progress { height: 22px; background: #e4e7ec; border: 1.5px solid var(--border); border-radius: 11px; overflow: hidden; }
+  .progress > div { height: 100%; width: 62%; background: var(--primary); color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+  .result { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  .result .ok { font-size: 34px; }
+
+  .empty { text-align: center; padding: 48px 16px; border: 2px dashed var(--border); border-radius: 12px; background: #fff; }
+  .empty .big { font-size: 48px; }
+  .empty p { color: var(--muted); }
+</style>
+</head>
+<body>
+
+<div class="mock-banner" role="region" aria-label="Contrôles de la maquette">
+  <strong>MAQUETTE non fonctionnelle</strong> — Voir l'état :
+  <button type="button" data-state="empty" aria-pressed="false">1. Aucune vidéo</button>
+  <button type="button" data-state="edit" aria-pressed="true">2. Édition</button>
+  <button type="button" data-state="busy" aria-pressed="false">3. Découpe en cours</button>
+  <button type="button" data-state="done" aria-pressed="false">4. Terminé</button>
+  <span>(timeline interactive : glisse les poignées, clique pour placer la tête de lecture)</span>
+</div>
+
+<div class="app">
+  <nav class="sidebar" aria-label="Menu principal">
+    <div class="brand"><span class="logo" aria-hidden="true">🎬</span><div><strong>LGO Video Shrinker</strong><small>v3.x</small></div></div>
+    <button type="button" class="nav-btn"><span aria-hidden="true">🗜️</span> Compresser mes vidéos</button>
+    <button type="button" class="nav-btn" aria-current="page"><span aria-hidden="true">✂️</span> Couper une vidéo <span class="new">Nouveau</span></button>
+    <button type="button" class="nav-btn"><span aria-hidden="true">⚙️</span> Paramètres</button>
+    <button type="button" class="nav-btn"><span aria-hidden="true">🔄</span> Vérifier les mises à jour</button>
+    <div class="nav-spacer"></div>
+    <hr class="nav-sep">
+    <button type="button" class="nav-btn"><span aria-hidden="true">📋</span> Changelog</button>
+    <button type="button" class="nav-btn"><span aria-hidden="true">ℹ️</span> À propos</button>
+  </nav>
+
+  <main class="main" id="main">
+    <div class="wrap">
+      <h1>Couper une vidéo</h1>
+      <p class="lead">Supprime le début ou la fin d'une vidéo <strong>sans la ré-encoder</strong> : rapide, aucune perte de qualité. L'original n'est pas modifié.</p>
+
+      <section data-view="empty" hidden>
+        <div class="empty">
+          <div class="big" aria-hidden="true">📂</div>
+          <h2>Choisis une vidéo à couper</h2>
+          <p>Glisse-la ici ou utilise le bouton ci-dessous. Formats : .mp4, .mov, .mkv, .avi, .webm</p>
+          <button type="button" class="btn btn-primary btn-lg">📂 Ouvrir une vidéo…</button>
+        </div>
+      </section>
+
+      <section data-view="work">
+        <div class="zone">
+          <p class="zone-title">Vidéo source</p>
+          <div class="row">
+            <div class="field grow">
+              <label for="src">Fichier</label>
+              <input type="text" id="src" value="D:\Videos\OBS\2026-12-05 21-14-08.mp4" readonly>
+            </div>
+            <button type="button" class="btn btn-outline">📂 Changer…</button>
+          </div>
+          <p style="margin:8px 0 0;color:var(--muted);font-size:13px">Durée <strong>2:14:32</strong> · 1920×1080 · 60 ips · H.264 + AAC · <strong>18,4 Go</strong></p>
+        </div>
+
+        <div class="zone">
+          <p class="zone-title">Aperçu et sélection</p>
+
+          <div class="player" role="img" aria-label="Aperçu de la vidéo (maquette)">
+            <div class="ph"><span class="big" aria-hidden="true">🎞️</span><small>Aperçu vidéo (lecteur natif)</small></div>
+            <span class="timecode" id="tc">0:12:30.000</span>
+            <span class="badge-cut" id="cutBadge" hidden>Zone supprimée</span>
+          </div>
+
+          <div class="controls" role="group" aria-label="Lecture">
+            <button type="button" class="btn btn-outline btn-sm" aria-label="Reculer de 10 secondes">⏪ 10 s</button>
+            <button type="button" class="btn btn-outline btn-sm" aria-label="Image précédente">◀ 1 image</button>
+            <button type="button" class="btn btn-primary btn-sm" aria-label="Lecture / Pause (Espace)">▶ Lecture</button>
+            <button type="button" class="btn btn-outline btn-sm" aria-label="Image suivante">1 image ▶</button>
+            <button type="button" class="btn btn-outline btn-sm" aria-label="Avancer de 10 secondes">10 s ⏩</button>
+            <span class="sep"></span>
+            <button type="button" class="btn btn-outline btn-sm" id="btnSetStart" title="Raccourci : I">[ Début ici <kbd>I</kbd></button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnSetEnd" title="Raccourci : O">Fin ici <kbd>O</kbd> ]</button>
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-outline btn-sm">👁️ Prévisualiser la coupe</button>
+          </div>
+
+          <div class="timeline">
+            <div class="track" id="track">
+              <div class="seg-cut" id="cutL"></div>
+              <div class="seg-keep" id="keep"></div>
+              <div class="seg-cut" id="cutR"></div>
+              <div class="ticks"></div>
+              <div class="handle start" id="hStart" role="slider" tabindex="0" aria-label="Point de départ" aria-valuemin="0" aria-valuemax="8072" aria-valuenow="0"><span class="lbl" id="lblStart">0:00:00</span>[</div>
+              <div class="handle end" id="hEnd" role="slider" tabindex="0" aria-label="Point de fin" aria-valuemin="0" aria-valuemax="8072" aria-valuenow="8072"><span class="lbl" id="lblEnd">2:14:32</span>]</div>
+              <div class="playhead" id="head"></div>
+            </div>
+            <div class="axis" aria-hidden="true"><span>0:00:00</span><span>0:33:38</span><span>1:07:16</span><span>1:40:54</span><span>2:14:32</span></div>
+            <div class="legend">
+              <span><i class="k"></i>Partie conservée</span>
+              <span><i class="c"></i>Partie supprimée</span>
+              <span>Clavier : ← → = ±1 s · Maj = ±10 s · Ctrl = ±1 image</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="zone">
+          <p class="zone-title">Points de coupe</p>
+          <div class="bounds">
+            <div class="bound start">
+              <h3>Début</h3>
+              <label class="sr-only" for="inStart">Temps de début</label>
+              <input type="text" id="inStart" value="0:00:00.000" inputmode="decimal">
+              <div class="acts">
+                <button type="button" class="btn btn-outline btn-sm" data-act="startZero">Au début de la vidéo</button>
+                <button type="button" class="btn btn-outline btn-sm" data-act="goStart">Aller au point</button>
+              </div>
+            </div>
+            <div class="bound end">
+              <h3>Fin</h3>
+              <label class="sr-only" for="inEnd">Temps de fin</label>
+              <input type="text" id="inEnd" value="2:14:32.000" inputmode="decimal">
+              <div class="acts">
+                <button type="button" class="btn btn-outline btn-sm" data-act="endHead">Couper tout après le curseur</button>
+                <button type="button" class="btn btn-outline btn-sm" data-act="goEnd">Aller au point</button>
+              </div>
+            </div>
+            <div class="bound sum" aria-live="polite">
+              <h3>Résultat</h3>
+              <div class="v" id="sumDur">2:14:32</div>
+              <dl>
+                <dt>Supprimé</dt><dd id="sumCut">0:00:00</dd>
+                <dt>Taille estimée</dt><dd id="sumSize">18,4 Go</dd>
+              </dl>
+            </div>
+          </div>
+        </div>
+
+        <div class="notice" role="note">
+          <span aria-hidden="true">ℹ️</span>
+          <div>
+            <b>Coupe sans ré-encodage :</b> le début est ajusté à l'image clé précédente (en général &lt; 2 s d'écart). Le timecode réellement utilisé est affiché avant la découpe.
+          </div>
+        </div>
+
+        <div class="zone">
+          <p class="zone-title">Fichier de sortie</p>
+          <div class="output-line">
+            <span>Sera créé :</span>
+            <code>D:\Videos\OBS\2026-12-05 21-14-08_cut.mp4</code>
+            <button type="button" class="btn btn-outline btn-sm">Changer le dossier…</button>
+          </div>
+
+          <div id="idle">
+            <div class="actions">
+              <button type="button" class="btn btn-success btn-lg" id="btnCut">✂️ Couper la vidéo</button>
+              <label class="check"><input type="checkbox"> Mettre l'original à la corbeille après la coupe</label>
+            </div>
+            <p style="margin:8px 0 0;font-size:13px;color:var(--muted)">Si <code>_cut.mp4</code> existe déjà, un numéro est ajouté (<code>_cut (2).mp4</code>) : rien n'est jamais écrasé.</p>
+          </div>
+
+          <div id="busy" hidden>
+            <p style="margin:12px 0 6px"><strong>Découpe en cours…</strong> <span style="color:var(--muted)">copie directe des flux</span></p>
+            <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="62" aria-label="Progression de la découpe"><div>62 %</div></div>
+            <div class="actions"><button type="button" class="btn btn-outline">Annuler</button></div>
+          </div>
+
+          <div id="done" hidden>
+            <div class="notice" style="background:var(--success-soft);color:var(--success-text);border-color:#8fd0a8;margin:12px 0 0" role="status">
+              <div class="result">
+                <span class="ok" aria-hidden="true">✅</span>
+                <div>
+                  <b>Vidéo coupée en 4 s</b> — 2:14:32 → <b>1:22:10</b> · 18,4 Go → <b>11,2 Go</b><br>
+                  <code>2026-12-05 21-14-08_cut.mp4</code>
+                </div>
+              </div>
+            </div>
+            <div class="actions">
+              <button type="button" class="btn btn-primary">▶ Ouvrir la vidéo</button>
+              <button type="button" class="btn btn-outline">📂 Afficher dans l'Explorateur</button>
+              <button type="button" class="btn btn-outline">🗜️ Compresser ce fichier</button>
+              <button type="button" class="btn btn-outline">✂️ Couper une autre vidéo</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script>
+  const TOTAL = 8072;
+  const FPS = 60;
+  let start = 0, end = 4930, head = 4930;
+
+  const $ = id => document.getElementById(id);
+  const track = $('track');
+  const fmt = (s, ms) => {
+    s = Math.max(0, s);
+    const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = Math.floor(s % 60);
+    const base = `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+    return ms ? `${base}.${String(Math.floor((s % 1) * 1000)).padStart(3, '0')}` : base;
+  };
+  const parse = v => {
+    const p = v.trim().split(':').map(Number);
+    if (p.some(isNaN) || p.length > 3) return null;
+    return p.reduce((a, x) => a * 60 + x, 0);
+  };
+  const pct = s => (s / TOTAL * 100) + '%';
+  const size = d => (18.4 * d / TOTAL).toFixed(1).replace('.', ',') + ' Go';
+
+  function render() {
+    $('cutL').style.cssText = `left:0;width:${pct(start)}`;
+    $('keep').style.cssText = `left:${pct(start)};width:${pct(end - start)}`;
+    $('cutR').style.cssText = `left:${pct(end)};right:0`;
+    $('hStart').style.left = pct(start); $('hEnd').style.left = pct(end); $('head').style.left = pct(head);
+    $('hStart').setAttribute('aria-valuenow', Math.round(start)); $('hEnd').setAttribute('aria-valuenow', Math.round(end));
+    $('lblStart').textContent = fmt(start); $('lblEnd').textContent = fmt(end);
+    $('inStart').value = fmt(start, true); $('inEnd').value = fmt(end, true);
+    $('tc').textContent = fmt(head, true);
+    $('sumDur').textContent = fmt(end - start);
+    $('sumCut').textContent = fmt(TOTAL - (end - start));
+    $('sumSize').textContent = size(end - start);
+    $('cutBadge').hidden = head >= start && head <= end;
+    $('btnCut').disabled = end - start < 1;
+  }
+
+  const toTime = e => {
+    const r = track.getBoundingClientRect();
+    return Math.min(TOTAL, Math.max(0, (e.clientX - r.left) / r.width * TOTAL));
+  };
+  function drag(el, apply) {
+    el.addEventListener('pointerdown', e => {
+      e.stopPropagation(); el.setPointerCapture(e.pointerId); el.focus();
+      const move = ev => { apply(toTime(ev)); render(); };
+      const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); };
+      el.addEventListener('pointermove', move); el.addEventListener('pointerup', up);
+    });
+  }
+  drag($('hStart'), t => { start = Math.min(t, end - 1); });
+  drag($('hEnd'), t => { end = Math.max(t, start + 1); });
+  track.addEventListener('pointerdown', e => { head = toTime(e); render(); });
+
+  function keys(el, get, set) {
+    el.addEventListener('keydown', e => {
+      const step = e.ctrlKey ? 1 / FPS : e.shiftKey ? 10 : 1;
+      if (e.key === 'ArrowLeft') set(get() - step);
+      else if (e.key === 'ArrowRight') set(get() + step);
+      else return;
+      e.preventDefault(); render();
+    });
+  }
+  keys($('hStart'), () => start, t => { start = Math.max(0, Math.min(t, end - 1)); });
+  keys($('hEnd'), () => end, t => { end = Math.min(TOTAL, Math.max(t, start + 1)); });
+  track.tabIndex = 0; track.setAttribute('role', 'slider'); track.setAttribute('aria-label', 'Tête de lecture');
+  keys(track, () => head, t => { head = Math.max(0, Math.min(TOTAL, t)); });
+
+  $('btnSetStart').onclick = () => { start = Math.min(head, end - 1); render(); };
+  $('btnSetEnd').onclick = () => { end = Math.max(head, start + 1); render(); };
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
+    if (e.key.toLowerCase() === 'i') $('btnSetStart').click();
+    if (e.key.toLowerCase() === 'o') $('btnSetEnd').click();
+  });
+  $('inStart').onchange = e => { const v = parse(e.target.value); if (v !== null) start = Math.min(Math.max(0, v), end - 1); render(); };
+  $('inEnd').onchange = e => { const v = parse(e.target.value); if (v !== null) end = Math.max(Math.min(TOTAL, v), start + 1); render(); };
+  document.querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
+    ({ startZero: () => start = 0, endHead: () => end = Math.max(head, start + 1),
+       goStart: () => head = start, goEnd: () => head = end })[b.dataset.act]();
+    render();
+  });
+
+  function setState(s) {
+    document.querySelectorAll('[data-state]').forEach(b => b.setAttribute('aria-pressed', b.dataset.state === s));
+    document.querySelector('[data-view=empty]').hidden = s !== 'empty';
+    document.querySelector('[data-view=work]').hidden = s === 'empty';
+    $('idle').hidden = s !== 'edit';
+    $('busy').hidden = s !== 'busy';
+    $('done').hidden = s !== 'done';
+  }
+  document.querySelectorAll('[data-state]').forEach(b => b.onclick = () => setState(b.dataset.state));
+
+  render(); setState('edit');
+</script>
+</body>
+</html>
