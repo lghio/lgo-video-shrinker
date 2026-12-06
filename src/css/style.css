@@ -422,16 +422,17 @@ kbd { font: 12px Consolas, monospace; background: #eef1f6; border: 1px solid var
 .cut-sep { width: 1px; align-self: stretch; background: var(--border-soft); margin: 0 4px; }
 .cut-spacer { flex: 1; }
 
-.cut-timeline { margin-top: 30px; }
+.cut-timeline { margin-top: 56px; }
 .cut-track { position: relative; height: 56px; background: #e4e7ec; border-radius: 8px; border: 1.5px solid var(--border); touch-action: none; user-select: none; cursor: pointer; }
 .cut-seg-removed { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(45deg, #d0d5dd, #d0d5dd 6px, #e4e7ec 6px, #e4e7ec 12px); }
 .cut-seg-kept { position: absolute; top: 0; bottom: 0; background: var(--primary-soft); border-top: 4px solid var(--primary); border-bottom: 4px solid var(--primary); }
 .cut-ticks { position: absolute; inset: auto 0 0 0; height: 10px; background: repeating-linear-gradient(90deg, #98a2b3 0 1px, transparent 1px 5%); pointer-events: none; }
 .cut-handle { position: absolute; top: -8px; bottom: -8px; width: 18px; margin-left: -9px; border-radius: 5px; background: var(--primary); border: 2px solid #fff; box-shadow: 0 0 0 1.5px var(--primary); cursor: ew-resize; display: grid; place-items: center; color: #fff; font-size: 12px; font-weight: 700; z-index: 2; }
 .cut-handle.is-end { background: var(--danger); box-shadow: 0 0 0 1.5px var(--danger); }
-.cut-handle-lbl { position: absolute; top: -26px; left: 50%; transform: translateX(-50%); background: var(--text); color: #fff; font: 12px Consolas, monospace; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
-.cut-playhead { position: absolute; top: -6px; bottom: -6px; width: 2px; margin-left: -1px; background: #111; pointer-events: none; z-index: 3; }
-.cut-playhead::before { content: ""; position: absolute; top: -2px; left: -6px; border: 7px solid transparent; border-top-color: #111; border-bottom: 0; }
+.cut-handle-lbl { position: absolute; top: -40px; left: 50%; transform: translateX(-50%); background: var(--text); color: #fff; font: 12px Consolas, monospace; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+.cut-playhead { position: absolute; top: -22px; bottom: -8px; width: 2px; margin-left: -1px; background: #111; box-shadow: 0 0 0 1px #fff; pointer-events: none; z-index: 4; }
+.cut-playhead::before { content: ""; position: absolute; top: 0; left: -7px; border: 8px solid transparent; border-top: 12px solid #111; border-bottom: 0; filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); }
+.cut-track.is-scrubbing { cursor: ew-resize; }
 .cut-axis { display: flex; justify-content: space-between; font: 12px Consolas, monospace; color: var(--muted); margin-top: 6px; }
 .cut-legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 8px; }
 .cut-key { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 5px; border: 1px solid var(--border); }

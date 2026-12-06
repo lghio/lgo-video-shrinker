@@ -22,6 +22,7 @@ const s = {
     outPath: '',
     busy: false,
     previewing: false,
+    scrubbing: false,
     hasPreview: false,
     realStart: null,
     result: null,
@@ -131,12 +132,22 @@ function showProgress(progress, speed) {
 // Position / lecteur
 // =============================================
 
+// Un seul seek à la fois : pendant un glissement, seule la dernière position demandée est rejouée (effet « scrubbing » à la VLC).
+let seekPending = null;
+
+function requestSeek(time) {
+    if (!s.hasPreview) return;
+    const video = $('cutVideo');
+    if (video.seeking) {
+        seekPending = time;
+    } else if (Math.abs(video.currentTime - time) > 0.001) {
+        video.currentTime = time;
+    }
+}
+
 function setHead(time, { seek = true } = {}) {
     s.head = clamp(time, 0, duration());
-    if (seek && s.hasPreview) {
-        const video = $('cutVideo');
-        if (Math.abs(video.currentTime - s.head) > 0.01) video.currentTime = s.head;
-    }
+    if (seek) requestSeek(s.head);
     render();
 }
 
@@ -197,8 +208,14 @@ function bindVideo() {
         s.hasPreview = false;
         $('cutNoPreview').hidden = false;
     });
+    video.addEventListener('seeked', () => {
+        if (seekPending === null) return;
+        const time = seekPending;
+        seekPending = null;
+        video.currentTime = time;
+    });
     video.addEventListener('timeupdate', () => {
-        if (!s.hasPreview) return;
+        if (!s.hasPreview || s.scrubbing || seekPending !== null) return;
         if (s.previewing && video.currentTime >= s.end) {
             video.pause();
             s.previewing = false;
@@ -222,21 +239,33 @@ function timeFromPointer(event) {
     return clamp(((event.clientX - rect.left) / rect.width) * duration(), 0, duration());
 }
 
-function bindDrag(el, apply) {
+// Glisser = déplacer + afficher en direct l'image correspondante ; la lecture reprend au relâchement si elle était active.
+function bindDrag(el, apply, { immediate = false } = {}) {
     el.addEventListener('pointerdown', (event) => {
-        if (s.busy) return;
+        if (s.busy || !s.info) return;
         event.stopPropagation();
+        event.preventDefault();
         el.setPointerCapture(event.pointerId);
         el.focus();
+        const video = $('cutVideo');
+        const wasPlaying = s.hasPreview && !video.paused;
+        if (wasPlaying) video.pause();
+        s.scrubbing = true;
+        $('cutTrack').classList.add('is-scrubbing');
         const move = (e) => apply(timeFromPointer(e));
         const up = () => {
             el.removeEventListener('pointermove', move);
             el.removeEventListener('pointerup', up);
             el.removeEventListener('pointercancel', up);
+            s.scrubbing = false;
+            $('cutTrack').classList.remove('is-scrubbing');
+            requestSeek(s.head);
+            if (wasPlaying) video.play().catch(() => {});
         };
         el.addEventListener('pointermove', move);
         el.addEventListener('pointerup', up);
         el.addEventListener('pointercancel', up);
+        if (immediate) move(event);
     });
 }
 
@@ -296,6 +325,7 @@ async function loadVideo(path) {
         $('cutTrash').checked = false;
         const video = $('cutVideo');
         video.pause();
+        seekPending = null;
         video.src = convertFileSrc(info.path);
         renderMeta();
         renderAxis();
@@ -421,12 +451,9 @@ export function initCut({ log: logFn } = {}) {
     bindTimeInput('cutInStart', setStart);
     bindTimeInput('cutInEnd', setEnd);
 
-    bindDrag($('cutHStart'), setStart);
-    bindDrag($('cutHEnd'), setEnd);
-    $('cutTrack').addEventListener('pointerdown', (event) => {
-        if (s.busy || !s.info) return;
-        setHead(timeFromPointer(event));
-    });
+    bindDrag($('cutHStart'), (time) => { setStart(time); setHead(s.start); });
+    bindDrag($('cutHEnd'), (time) => { setEnd(time); setHead(s.end); });
+    bindDrag($('cutTrack'), (time) => setHead(time), { immediate: true });
     bindKeys($('cutHStart'), () => s.start, setStart);
     bindKeys($('cutHEnd'), () => s.end, setEnd);
     bindKeys($('cutTrack'), () => s.head, (time) => setHead(time));

@@ -4,6 +4,31 @@
 
 export const WHATS_NEW = [
     {
+        version: '3.1.1',
+        date: '2026-12-06',
+        title: {
+            en: 'Find the perfect cut point, frame by frame',
+            fr: 'Trouvez le point de coupe parfait, image par image',
+        },
+        items: [
+            {
+                icon: '🎬',
+                en: 'Cut a video like in VLC: drag along the timeline and the picture follows in real time, so you can spot exactly where to cut.',
+                fr: 'Coupez une vidéo comme dans VLC : faites glisser le curseur sur la timeline et l\'image suit en direct, pour repérer précisément où couper.',
+            },
+            {
+                icon: '🔖',
+                en: 'Drag the start or end marker and instantly see the exact frame where your cut begins or ends.',
+                fr: 'Déplacez le marqueur de début ou de fin et voyez aussitôt l\'image exacte où votre coupe commence ou se termine.',
+            },
+            {
+                icon: '👀',
+                en: 'A clearer playback marker (black arrow and line), visible as soon as you open a video.',
+                fr: 'Un repère de lecture plus clair (flèche et ligne noires), visible dès l\'ouverture d\'une vidéo.',
+            },
+        ],
+    },
+    {
         version: '3.1.0',
         date: '2026-12-06',
         title: {
