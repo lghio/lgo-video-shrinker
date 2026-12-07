@@ -58,6 +58,32 @@ jobs:
           npm run build
           cargo test --manifest-path src-tauri/Cargo.toml --lib
 
+      - name: Prepare bilingual release notes
+        id: release_notes
+        shell: pwsh
+        run: |
+          @'
+          import { appendFileSync, readFileSync } from 'node:fs';
+          import { randomUUID } from 'node:crypto';
+          import { join } from 'node:path';
+          import { pathToFileURL } from 'node:url';
+
+          const { WHATS_NEW } = await import(pathToFileURL(join(process.cwd(), 'src', 'js', 'whatsNew.js')).href);
+          const { version } = JSON.parse(readFileSync(join('src-tauri', 'tauri.conf.json'), 'utf8'));
+          const release = WHATS_NEW.find((entry) => entry.version === version);
+          if (!release) throw new Error(`Missing release notes for ${version}`);
+          const notes = [
+            `## ${release.title.fr}`,
+            ...release.items.map((item) => `- ${item.fr}`),
+            '',
+            `## ${release.title.en}`,
+            ...release.items.map((item) => `- ${item.en}`),
+          ].join('\n');
+          const delimiter = `NOTES_${randomUUID()}`;
+          appendFileSync(process.env.GITHUB_OUTPUT, `body<<${delimiter}\n${notes}\n${delimiter}\n`, 'utf8');
+          '@ | node --input-type=module
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Build and publish Tauri v2 NSIS installer & updater artifacts
         uses: tauri-apps/tauri-action@v0
         env:
@@ -67,6 +93,6 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: 'VideoShrinker v__VERSION__'
-          releaseBody: 'Téléchargez l''installateur Windows NSIS ci-dessous ou utilisez la mise à jour automatique intégrée à VideoShrinker.'
+          releaseBody: ${{ steps.release_notes.outputs.body }}
           releaseDraft: false
           prerelease: false

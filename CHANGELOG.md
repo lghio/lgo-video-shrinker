@@ -4,6 +4,7 @@ Toutes les modifications notables sont documentées ici, par ordre chronologique
 
 | Date | Résumé |
 |---|---|
+| 2026-12-07 | feat(scan,settings): **v3.1.3** — corbeilles Windows `$Recycle.Bin` exclues par défaut sur tous les disques ; dossiers personnalisés ajoutables et supprimables dans Paramètres, préférences persistées, sous-arbres ignorés avant `ffprobe`, prise en charge des chemins longs et UNC ; tests d'exclusion et notes EN/FR partagées entre l'application, la release GitHub et la mise à jour automatique. |
 | 2026-12-06 | chore(release): publication de **v3.1.2** (aperçu image fixe pour les vidéos non lisibles par `<video>`, ex. HEVC ; entrée 3.1.2 dans `whatsNew.js`). |
 | 2026-12-06 | fix(cut,ui): aperçu des vidéos que `<video>` ne sait pas lire (ex. HEVC sans extension Windows, mkv…) — nouveau mode **image fixe** : commande `extract_preview_frame` (ffmpeg `-ss` + 1 image JPEG 960 px max, renvoyée en data URI, ~200 ms même sur un fichier de 2h30) ; le curseur et les poignées affichent l'image en direct (une requête en vol, dernière position rejouée). Bascule automatique si HEVC non décodable (`canPlayType`), erreur `<video>`, largeur vidéo nulle ou aucun chargement après 6 s ; lecture/« Aperçu de la coupe » désactivés dans ce mode. Ajout de la dépendance `base64`, clé i18n `cut.frameMode`, test E2E `e2e_frame_args_produce_a_jpeg`. |
 | 2026-12-06 | chore(release): publication de **v3.1.1** (scrubbing en direct et curseur de lecture plus visible dans l'écran Couper une vidéo ; entrée 3.1.1 ajoutée dans `whatsNew.js`). |

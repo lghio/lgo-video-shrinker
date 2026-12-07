@@ -4,6 +4,26 @@
 
 export const WHATS_NEW = [
     {
+        version: '3.1.3',
+        date: '2026-12-07',
+        title: {
+            en: 'Choose which folders to skip',
+            fr: 'Choisissez les dossiers à ignorer',
+        },
+        items: [
+            {
+                icon: '🗑️',
+                en: 'The Windows Recycle Bin is now skipped by default on every drive. You can change this in Settings.',
+                fr: 'La corbeille Windows est désormais ignorée par défaut sur tous les disques. Vous pouvez modifier ce choix dans les Paramètres.',
+            },
+            {
+                icon: '📁',
+                en: 'Add your own excluded folders in Settings. Their subfolders are skipped too, and your choices are remembered.',
+                fr: 'Ajoutez vos propres dossiers exclus dans les Paramètres. Leurs sous-dossiers sont également ignorés et vos choix sont mémorisés.',
+            },
+        ],
+    },
+    {
         version: '3.1.2',
         date: '2026-12-06',
         title: {
