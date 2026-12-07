@@ -7,6 +7,8 @@ export const STORAGE_LAST_MIN_SIZE = 'lastMinSizeGb';
 export const STORAGE_DEFAULT_MIN_SIZE = 'defaultMinSizeGb';
 export const STORAGE_SCAN_FORMATS = 'scanFormats';
 export const STORAGE_RENAME_DEFAULT = 'renameCompressedDefault';
+export const STORAGE_SCAN_EXCLUSIONS = 'scanExcludedDirectories';
+export const RECYCLE_BIN_EXCLUSION = '$Recycle.Bin';
 export const MAX_RECENT_DIRS = 5;
 
 export const SUPPORTED_VIDEO_EXTENSIONS = ['.mp4', '.mkv', '.mov', '.avi', '.webm'];
@@ -119,4 +121,60 @@ export function getRenameDefault() {
 
 export function setRenameDefault(value) {
     writeItem(STORAGE_RENAME_DEFAULT, value ? 'true' : 'false');
+}
+
+/** Picker paths (drive/UNC, including Windows extended-length prefixes). */
+function exclusionPath(value) {
+    return value.replace(/\//g, '\\')
+        .replace(/^\\\\\?\\UNC\\/i, '\\\\')
+        .replace(/^\\\\\?\\/, '');
+}
+
+const exclusionKey = (value) => exclusionPath(value).replace(/\\+$/, '').toLowerCase();
+
+function normalizeScanExclusions(list) {
+    if (!Array.isArray(list)) throw new Error(t('settings.exclude.invalid'));
+    const seen = new Set();
+    return list.map((value) => {
+        if (typeof value !== 'string') throw new Error(t('settings.exclude.invalid'));
+        const path = value.trim();
+        const key = exclusionKey(path);
+        if (key === RECYCLE_BIN_EXCLUSION.toLowerCase()) return RECYCLE_BIN_EXCLUSION;
+        const absolute = exclusionPath(path);
+        if (!/^[a-z]:\\/i.test(absolute) && !/^\\\\[^\\]+\\[^\\]+(?:\\|$)/.test(absolute)) {
+            throw new Error(t('settings.exclude.invalid'));
+        }
+        return path;
+    }).filter((path) => {
+        const key = exclusionKey(path);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
+}
+
+export function getScanExclusions() {
+    const saved = readItem(STORAGE_SCAN_EXCLUSIONS);
+    if (saved !== null) {
+        try {
+            // In particular, [] is a deliberate choice, not a missing preference.
+            return normalizeScanExclusions(JSON.parse(saved));
+        } catch (error) {
+            console.warn('Invalid scan exclusions; using the Recycle Bin default.', error);
+        }
+    }
+    return [RECYCLE_BIN_EXCLUSION];
+}
+
+export function setScanExclusions(list) {
+    const valid = normalizeScanExclusions(list);
+    try {
+        const storage = store();
+        if (!storage) throw new Error('Storage unavailable');
+        storage.setItem(STORAGE_SCAN_EXCLUSIONS, JSON.stringify(valid));
+    } catch {
+        // Unlike optional UI preferences, exclusion changes must not silently fail.
+        throw new Error(t('settings.exclude.storageError'));
+    }
+    emitPrefsChanged(STORAGE_SCAN_EXCLUSIONS);
 }

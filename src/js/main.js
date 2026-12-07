@@ -9,7 +9,7 @@ import { $, errorMessage, formatDuration, formatGb, formatNumber, formatPercent,
 import { initLanguage, onLanguageChange, t, tn, getLanguage } from './i18n.js';
 import {
     STORAGE_LAST_DIR, STORAGE_RECENT_DIRS, MAX_RECENT_DIRS, SUPPORTED_VIDEO_EXTENSIONS,
-    readItem, writeItem, getRenameDefault,
+    readItem, writeItem, getRenameDefault, getScanExclusions,
 } from './prefs.js';
 import { initRouter, navigate, currentScreen } from './router.js';
 import { appendLog, initLogListener, initLogPanel } from './logs.js';
@@ -35,7 +35,7 @@ let batchHideTimer = null;
 
 let isScanning = false;
 let hasScanned = false;
-let lastScan = null;         // { dir, minSize, formats } du dernier scan réussi
+let lastScan = null;         // { dir, minSize, formats, exclusions } du dernier scan réussi
 
 const cancelledError = () => Object.assign(new Error(t('compress.cancelled')), { cancelled: true });
 
@@ -50,6 +50,7 @@ async function init() {
     initScanCriteria({ onChange: updateDirtyHint });
     initProfilesUi();
     initSettings({ log: appendLog });
+    window.addEventListener('prefs:changed', updateDirtyHint);
     initCut({ log: appendLog });
     initVideoTable({ onRowAction: handleRowAction, onSelection: refreshActionBar });
     renderLifetimeStats();
@@ -367,6 +368,7 @@ function updateDirtyHint() {
         $('scanDirectory').value.trim() !== lastScan.dir
         || getMinSizeValue() !== lastScan.minSize
         || getSelectedFormats().join(',') !== lastScan.formats.join(',')
+        || JSON.stringify(getScanExclusions()) !== JSON.stringify(lastScan.exclusions)
     );
     hint.classList.toggle('on', dirty);
 }
@@ -423,6 +425,7 @@ async function scanVideos() {
     }
 
     const minSize = getMinSizeValue();
+    const exclusions = getScanExclusions();
     setScanningUi(true);
 
     try {
@@ -430,6 +433,7 @@ async function scanVideos() {
             directory,
             minSizeGb: parseFloat(minSize),
             extensions: formats,
+            excludedDirectories: exclusions,
         });
 
         const videos = (data.videos || []).map(initVideoState);
@@ -441,7 +445,7 @@ async function scanVideos() {
         $('scanDirectory').value = scannedDir;
         saveRecentDirectory(scannedDir);
 
-        lastScan = { dir: scannedDir, minSize, formats };
+        lastScan = { dir: scannedDir, minSize, formats, exclusions };
         setFormatCounts(countByExtension(videos), formats);
         setVideos(videos);
         updateGlobalStats();

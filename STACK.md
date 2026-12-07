@@ -95,7 +95,7 @@ Instead of relying on Python's `imageio-ffmpeg` at runtime:
 | Legacy FastAPI Endpoint | Tauri Command (`#[tauri::command]`) | Arguments | Return Type |
 | :--- | :--- | :--- | :--- |
 | `GET /api/browse-directory` | `browse_directory` (or frontend `open({ directory: true })`) | None | `Option<String>` |
-| `GET /api/scan` | `scan_videos` | `directory: String, min_size_gb: f64` | `ScanResponse { count, total_size_gb, videos, scanned_directory }` |
+| `GET /api/scan` | `scan_videos` | `directory: Option<String>, min_size_gb: Option<f64>, extensions: Option<Vec<String>>, excluded_directories: Option<Vec<String>>` | `ScanResponse { count, total_size_gb, videos, scanned_directory }` |
 | `WS /ws/compress/{index}` | `start_compression` | `video_index: usize, input_path: String, quality: String` | `Result<(), String>` (streams progress via events) |
 | `POST /api/stop-compression` | `stop_compression` | `video_index: usize` | `Result<String, String>` |
 | `POST /api/delete` | `delete_file` | `file_path: String` | `Result<DeleteResponse, String>` |
@@ -103,6 +103,8 @@ Instead of relying on Python's `imageio-ffmpeg` at runtime:
 | `POST /api/open-folder` | `open_folder` | `file_path: String` | `Result<(), String>` |
 | `POST /api/play-video` | `play_video` | `file_path: String` | `Result<(), String>` |
 | *(New)* | `get_app_info` | None | `{ version: String, hw_encoder: String, default_directory: String }` |
+
+Scan exclusions are configured in Settings and persisted in localStorage as `scanExcludedDirectories`. The frontend passes them as `excludedDirectories` (camelCase IPC arguments). Missing exclusions default to `["$Recycle.Bin"]`, matching that exact folder name case-insensitively on every drive; an explicit `[]` disables all folder exclusions. Custom entries must be absolute Windows folder paths. Excluded subtrees are pruned before candidate collection and `ffprobe`, including when the selected scan root is excluded. Matching respects path-component boundaries and Windows long-path/UNC prefixes; it does not resolve alternate paths through junctions or aliases. Changes apply to the next scan.
 
 ### 4.2 Tauri Events (`emit` / `listen`) — Replacing WebSockets
 

@@ -75,6 +75,10 @@ h1[tabindex="-1"]:focus-visible { outline: 3px solid var(--focus-light); outline
 #screen-compress { min-height: 100%; display: flex; flex-direction: column; }
 .page-pad { padding: 20px 24px 28px; max-width: 1100px; }
 .lead { color: var(--muted); margin: 0 0 18px; }
+.scan-exclusions { list-style: none; padding: 0; }
+.scan-exclusion { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
+.scan-exclusion span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.scan-exclusion button { flex-shrink: 0; }
 
 /* ---------- Menu gauche ---------- */
 .sidebar { background: var(--sidebar); color: #fff; display: flex; flex-direction: column; padding: 12px 10px; gap: 4px; overflow-y: auto; }

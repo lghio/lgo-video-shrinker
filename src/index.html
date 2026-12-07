@@ -359,6 +359,18 @@
                 </div>
             </div>
 
+            <div class="card" aria-labelledby="h-scan-exclusions">
+                <h2 id="h-scan-exclusions" data-i18n="settings.exclude.title">Excluded scan folders</h2>
+                <p class="lead" data-i18n="settings.exclude.help">Excluded folders and their subfolders are not scanned, even when selected as the scan root. Changes apply to the next scan and are saved between sessions.</p>
+                <p class="inline-note" data-i18n="settings.exclude.defaultHelp">By default, every folder named exactly $Recycle.Bin (case-insensitive) is skipped on every drive. You can remove this rule and restore it below. Custom exclusions apply only to the absolute folder selected and its subfolders.</p>
+                <ul id="scanExclusionsList" class="scan-exclusions"></ul>
+                <p id="scanExclusionsEmpty" class="inline-note" hidden data-i18n="settings.exclude.empty">No folders excluded. The Windows Recycle Bin will also be scanned.</p>
+                <div class="card-actions">
+                    <button type="button" class="btn btn-primary" id="addScanExclusionBtn" data-i18n="settings.exclude.add">Exclude a folder…</button>
+                    <button type="button" class="btn btn-outline" id="restoreRecycleExclusionBtn" data-i18n="settings.exclude.restore">Restore Recycle Bin exclusion</button>
+                </div>
+            </div>
+
             <div class="card" aria-labelledby="h-after">
                 <h2 id="h-after" data-i18n="settings.after.title">After compression</h2>
                 <label class="check-line"><input type="checkbox" id="renameDefaultCheck"> <span data-i18n-html="settings.after.rename">Rename <code>_compressed.mp4</code> to the original name after sending to the Recycle Bin</span></label>

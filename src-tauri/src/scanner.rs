@@ -17,6 +17,57 @@ pub const FILE_ATTRIBUTE_RECALL_ON_OPEN: u32 = 0x00040000;
 pub const FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: u32 = 0x00400000;
 pub const MAX_SCAN_WORKERS: usize = 6;
 pub const ALLOWED_VIDEO_EXTENSIONS: [&str; 5] = [".mp4", ".mov", ".mkv", ".avi", ".webm"];
+pub const RECYCLE_BIN_EXCLUSION: &str = "$Recycle.Bin";
+
+/// `$Recycle.Bin` is a directory-name rule; all other rules are absolute subtrees.
+/// Missing preferences use the default, whereas an explicit empty list excludes nothing.
+struct ScanExclusions {
+    recycle_bin: bool,
+    directories: Vec<String>,
+}
+
+fn exclusion_path_key(path: &str) -> String {
+    strip_long_prefix(&normalize_path(path))
+        .trim_end_matches('\\')
+        .to_lowercase()
+}
+
+impl ScanExclusions {
+    fn new(rules: Option<&[String]>) -> Result<Self, String> {
+        let defaults = [RECYCLE_BIN_EXCLUSION.to_string()];
+        let mut exclusions = Self {
+            recycle_bin: false,
+            directories: Vec::new(),
+        };
+        for rule in rules.unwrap_or(&defaults) {
+            if rule.eq_ignore_ascii_case(RECYCLE_BIN_EXCLUSION) {
+                exclusions.recycle_bin = true;
+            } else {
+                let raw_path = rule.trim().trim_matches('"').trim();
+                if !Path::new(raw_path).is_absolute() {
+                    return Err(format!("Excluded directory must be absolute: {}", rule));
+                }
+                exclusions.directories.push(exclusion_path_key(raw_path));
+            }
+        }
+        Ok(exclusions)
+    }
+
+    fn excludes(&self, path: &Path) -> bool {
+        let key = exclusion_path_key(&path.to_string_lossy());
+        // Check ancestors too: an explicitly selected root inside the bin is excluded.
+        (self.recycle_bin
+            && key
+                .split('\\')
+                .any(|part| part.eq_ignore_ascii_case(RECYCLE_BIN_EXCLUSION)))
+            || self.directories.iter().any(|directory| {
+                key == *directory
+                    || key
+                        .strip_prefix(directory.as_str())
+                        .is_some_and(|rest| rest.starts_with('\\'))
+            })
+    }
+}
 
 /// Vérifie si un nom ou chemin de fichier correspond à un format vidéo supporté
 /// (`.mp4`, `.mov`, `.mkv`, `.avi`, `.webm`) tout en excluant les fichiers temporaires
@@ -200,10 +251,22 @@ pub fn can_passthrough_audio(info: &Value) -> bool {
 
 /// Supprime le préfixe `\\?\` des chemins longs Windows.
 pub fn strip_long_prefix(p: &str) -> String {
-    if let Some(stripped) = p.strip_prefix(r"\\?\") {
+    if p.get(..8)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(r"\\?\UNC\"))
+    {
+        format!(r"\\{}", &p[8..])
+    } else if let Some(stripped) = p.strip_prefix(r"\\?\") {
         stripped.to_string()
     } else {
         p.to_string()
+    }
+}
+
+fn extended_windows_path(path: &str) -> String {
+    if let Some(unc) = path.strip_prefix(r"\\") {
+        format!(r"\\?\UNC\{}", unc)
+    } else {
+        format!(r"\\?\{}", path)
     }
 }
 
@@ -227,13 +290,10 @@ pub fn normalize_path(p: &str) -> String {
     }
 
     let has_long_prefix = unquoted.starts_with(r"\\?\");
-    let body = if has_long_prefix {
-        &unquoted[4..]
-    } else {
-        unquoted
-    };
+    let body = strip_long_prefix(unquoted);
 
     let unified = body.replace('/', r"\");
+    let is_unc = unified.starts_with(r"\\");
 
     // Gérer le préfixe de lecteur (ex: "C:") ou UNC
     let (prefix, rest) = if unified.len() >= 2 && unified.as_bytes()[1] == b':' {
@@ -266,6 +326,9 @@ pub fn normalize_path(p: &str) -> String {
         }
         normalized.push_str(&parts.join(r"\"));
     } else if is_abs {
+        if is_unc {
+            normalized.push('\\');
+        }
         normalized.push('\\');
         normalized.push_str(&parts.join(r"\"));
     } else if parts.is_empty() {
@@ -274,8 +337,10 @@ pub fn normalize_path(p: &str) -> String {
         normalized.push_str(&parts.join(r"\"));
     }
 
-    if has_long_prefix || (cfg!(windows) && normalized.len() > 240 && !normalized.starts_with(r"\\?\")) {
-        format!(r"\\?\{}", normalized)
+    if has_long_prefix
+        || (cfg!(windows) && normalized.len() > 240 && !normalized.starts_with(r"\\?\"))
+    {
+        extended_windows_path(&normalized)
     } else {
         normalized
     }
@@ -390,18 +455,21 @@ where
         raw_dir,
         min_size_gb,
         None,
+        None,
         cancel_flag,
         on_progress,
     )
 }
 
-/// Comme `scan_directory_with_progress`, avec un filtre d'extensions optionnel
-/// (voir `normalize_extension_filter` : `None`/vide = les 5 formats).
+/// Comme `scan_directory_with_progress`, avec des filtres d'extensions et de dossiers.
+/// Extensions absentes/vides = tous les formats ; exclusions absentes = corbeille,
+/// exclusions explicitement vides = aucun dossier exclu.
 pub fn scan_directory_with_filter<F>(
     ffprobe_path: &Path,
     raw_dir: &str,
     min_size_gb: f64,
     extensions: Option<&[String]>,
+    excluded_directories: Option<&[String]>,
     cancel_flag: Option<&AtomicBool>,
     on_progress: F,
 ) -> Result<ScanResponse, String>
@@ -409,13 +477,14 @@ where
     F: Fn(usize, usize, &str) + Sync,
 {
     let allowed_extensions = normalize_extension_filter(extensions);
+    let exclusions = ScanExclusions::new(excluded_directories)?;
     let scan_directory = normalize_path(raw_dir);
     if scan_directory.is_empty() {
         return Err("Veuillez spécifier un répertoire à scanner.".to_string());
     }
 
     let walk_root = if cfg!(windows) && !scan_directory.starts_with(r"\\?\") {
-        let candidate = format!(r"\\?\{}", scan_directory);
+        let candidate = extended_windows_path(&scan_directory);
         if Path::new(&candidate).exists() {
             candidate
         } else {
@@ -435,7 +504,11 @@ where
     // Étape 1 : Collecte rapide des candidats éligibles via WalkDir
     let mut candidates: Vec<CandidateVideoEntry> = Vec::new();
 
-    for entry in WalkDir::new(&walk_root).into_iter().filter_map(|e| e.ok()) {
+    for entry in WalkDir::new(&walk_root)
+        .into_iter()
+        .filter_entry(|entry| !exclusions.excludes(entry.path()))
+        .filter_map(|e| e.ok())
+    {
         if cancel_flag.map_or(false, |f| f.load(Ordering::Relaxed)) {
             break;
         }
@@ -635,6 +708,7 @@ pub async fn scan_videos(
     directory: Option<String>,
     min_size_gb: Option<f64>,
     extensions: Option<Vec<String>>,
+    excluded_directories: Option<Vec<String>>,
 ) -> Result<ScanResponse, String> {
     let raw_dir = directory
         .filter(|d| !d.trim().is_empty())
@@ -667,6 +741,7 @@ pub async fn scan_videos(
             &raw_dir,
             min_size,
             Some(&extension_filter),
+            excluded_directories.as_deref(),
             Some(&cancel_flag),
             |current, total, current_file| {
                 let _ = app_for_progress.emit(
@@ -723,8 +798,18 @@ mod tests {
 
     #[test]
     fn test_strip_long_prefix() {
-        assert_eq!(strip_long_prefix(r"\\?\C:\Videos\test.mp4"), r"C:\Videos\test.mp4");
-        assert_eq!(strip_long_prefix(r"C:\Videos\test.mp4"), r"C:\Videos\test.mp4");
+        assert_eq!(
+            strip_long_prefix(r"\\?\C:\Videos\test.mp4"),
+            r"C:\Videos\test.mp4"
+        );
+        assert_eq!(
+            strip_long_prefix(r"C:\Videos\test.mp4"),
+            r"C:\Videos\test.mp4"
+        );
+        assert_eq!(
+            strip_long_prefix(r"\\?\UNC\server\share\Videos"),
+            r"\\server\share\Videos"
+        );
     }
 
     #[test]
@@ -734,6 +819,14 @@ mod tests {
             r"C:\Users\test\Videos\clip.mp4"
         );
         assert_eq!(normalize_path(""), "");
+        assert_eq!(
+            normalize_path(r"\\server\share\Videos"),
+            r"\\server\share\Videos"
+        );
+        assert_eq!(
+            normalize_path(r"\\?\UNC\server\share\Videos"),
+            r"\\?\UNC\server\share\Videos"
+        );
     }
 
     #[test]
@@ -1080,12 +1173,98 @@ mod tests {
             .unwrap();
     }
 
+    #[test]
+    fn test_scan_exclusions_default_and_windows_component_matching() {
+        let defaults = ScanExclusions::new(None).unwrap();
+        for path in [
+            r"C:\$Recycle.Bin",
+            r"D:\$RECYCLE.BIN\sid\folder",
+            r"\\?\C:\$Recycle.Bin\sid",
+        ] {
+            assert!(defaults.excludes(Path::new(path)), "{path}");
+        }
+        assert!(!defaults.excludes(Path::new(r"C:\$Recycle.Bin-copy")));
+        assert!(!ScanExclusions::new(Some(&[]))
+            .unwrap()
+            .excludes(Path::new(r"C:\$Recycle.Bin")));
+
+        let rules = [
+            r#""C:/Videos/foo/../foo/""#.to_string(),
+            r"\\server\share\private".to_string(),
+        ];
+        let custom = ScanExclusions::new(Some(&rules)).unwrap();
+        for path in [
+            r"C:\VIDEOS\FOO",
+            r"\\?\C:\Videos\foo\child",
+            r"\\?\UNC\SERVER\SHARE\private\child",
+            r"\\?\unc\server\share\private\child",
+        ] {
+            assert!(custom.excludes(Path::new(path)), "{path}");
+        }
+        for path in [
+            r"C:\Videos\foobar",
+            r"D:\Videos\foo",
+            r"\\server\share\private-copy",
+        ] {
+            assert!(!custom.excludes(Path::new(path)), "{path}");
+        }
+        assert!(ScanExclusions::new(Some(&["relative".to_string()])).is_err());
+        assert!(ScanExclusions::new(Some(&["C:relative".to_string()])).is_err());
+        let long = format!(r"C:\Videos\{}\private", "a".repeat(250));
+        let custom = ScanExclusions::new(Some(&[long.clone()])).unwrap();
+        assert!(custom.excludes(Path::new(&format!(r"\\?\{}\child", long))));
+    }
+
+    #[test]
+    fn test_scan_exclusions_prune_subtrees_and_explicit_roots_before_probe() {
+        let dir = tempdir().unwrap();
+        for folder in ["$rEcYcLe.BiN", "foo", "foobar"] {
+            let child = dir.path().join(folder).join("nested");
+            std::fs::create_dir_all(&child).unwrap();
+            write_dummy(&child, "video.mp4", 100);
+        }
+        let scan = |root: &Path, rules: Option<&[String]>| {
+            let progress_total = AtomicUsize::new(0);
+            let response = scan_directory_with_filter(
+                Path::new("nonexistent_ffprobe"),
+                &root.to_string_lossy(),
+                0.0,
+                None,
+                rules,
+                None,
+                |_, total, _| {
+                    progress_total.store(total, Ordering::Relaxed);
+                },
+            )
+            .unwrap();
+            // Progress totals count candidates before ffprobe, not just returned results.
+            assert_eq!(response.count, progress_total.load(Ordering::Relaxed));
+            response
+        };
+        assert_eq!(scan(dir.path(), None).count, 2);
+        assert_eq!(scan(dir.path(), Some(&[])).count, 3);
+        let rules = [
+            RECYCLE_BIN_EXCLUSION.to_string(),
+            dir.path().join("foo").to_string_lossy().to_uppercase(),
+        ];
+        let response = scan(dir.path(), Some(&rules));
+        assert_eq!(response.count, 1);
+        assert!(response.videos[0].path.contains("foobar"));
+        assert_eq!(scan(&dir.path().join("foo"), Some(&rules)).count, 0);
+        assert_eq!(
+            scan(&dir.path().join("foo").join("nested"), Some(&rules)).count,
+            0
+        );
+        assert_eq!(scan(&dir.path().join("$rEcYcLe.BiN"), None).count, 0);
+    }
+
     fn scan_names(dir: &Path, extensions: Option<Vec<String>>) -> Vec<String> {
         let resp = scan_directory_with_filter(
             Path::new("nonexistent_ffprobe"),
             &dir.to_string_lossy(),
             0.0,
             extensions.as_deref(),
+            None,
             None,
             |_, _, _| {},
         )
